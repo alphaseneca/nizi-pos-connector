@@ -30,6 +30,7 @@ DisableProgramGroupPage=yes
 Compression=lzma
 SolidCompression=yes
 PrivilegesRequired=admin
+UsedUserAreasWarning=no
 CloseApplications=yes
 
 [Dirs]
