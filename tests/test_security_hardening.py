@@ -28,8 +28,11 @@ class TestSecurityHardening(unittest.TestCase):
         iss_path = Path(__file__).resolve().parent.parent / "win_setup.iss"
         self.assertTrue(iss_path.exists())
         content = iss_path.read_text(encoding="utf-8")
-        self.assertIn("DefaultDirName={autopf}\\NiziPOSConnector", content)
+        self.assertIn("DefaultDirName={commonpf}\\NiziPOSConnector", content)
         self.assertIn("PrivilegesRequired=admin", content)
+        self.assertNotIn("PrivilegesRequiredOverridesAllowed=dialog", content)
+        self.assertNotIn("PrivilegesRequiredOverridesAllowed=commandline", content)
+        self.assertIn("users-readexec", content)
 
     def test_zip_slip_protection_in_updater(self):
         # Create a temporary zip file with a path traversal member

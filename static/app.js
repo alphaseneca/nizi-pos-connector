@@ -229,12 +229,6 @@ function sendStatus(type, id1, id2) {
     sendCmd(`${type}**${v1}**${v2}`);
 }
 
-function sendRaw() {
-    const cmd = document.getElementById("rawCommand").value.trim();
-    if (!cmd) { showToast("Enter a command first", "warning"); return; }
-    sendCmd(cmd);
-}
-
 // ── Settings ─────────────────────────────────────────────────────────
 
 async function setSetting(key, value) {

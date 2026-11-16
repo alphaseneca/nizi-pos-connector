@@ -77,8 +77,13 @@ class TestInstallUninstallIntegrity(unittest.TestCase):
         self.assertIn("AppName=Nizi POS Connector", content)
         self.assertIn("AppMutex=NiziPOSConnectorMutex", content)
 
-        # 2. Administrative privileges
+        # 2. Administrative privileges and Program Files enforcement (NIZI-005)
         self.assertIn("PrivilegesRequired=admin", content)
+        self.assertNotIn("PrivilegesRequiredOverridesAllowed=dialog", content)
+        self.assertNotIn("PrivilegesRequiredOverridesAllowed=commandline", content)
+        self.assertIn("DefaultDirName={commonpf}\\NiziPOSConnector", content)
+        self.assertIn("ArchitecturesInstallIn64BitMode=x64compatible", content)
+        self.assertIn("users-readexec", content)
 
         # 3. Output directories
         self.assertIn("OutputDir=dist", content)

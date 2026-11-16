@@ -12,6 +12,7 @@ Validates security controls against OWASP ASVS, ISO/IEC 27001, and ISO/IEC 25010
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -208,11 +209,17 @@ class TestVAPTSecurity(unittest.TestCase):
             validate_serial_frame("TEXT**Title\x00**Sub**Msg")
         self.assertIn("illegal control characters", str(ctx.exception).lower())
 
-        # 3. Unapproved dangerous verbs (e.g. SQL/OS injection or unknown commands)
-        for bad_verb in ["DROP_DATABASE", "SHUTDOWN", "EXEC", "FORMAT_HARD_DRIVE", "SYSTEM"]:
+        # 3. Unapproved dangerous verbs (e.g. SQL/OS injection or unknown commands, including audit probe ZZZTEST)
+        for bad_verb in ["DROP_DATABASE", "SHUTDOWN", "EXEC", "FORMAT_HARD_DRIVE", "SYSTEM", "ZZZTEST"]:
             with self.assertRaises(ValueError) as ctx:
                 validate_serial_frame(f"{bad_verb}**payload")
             self.assertIn("not permitted", str(ctx.exception).lower())
+
+        # Administrative verbs rejected when allow_admin=False (e.g. API invocation)
+        for admin_verb in ["FORMAT", "RESET", "START_RTIMAGE", "BLE_CHG_PIN**1111**2222"]:
+            with self.assertRaises(ValueError) as ctx:
+                validate_serial_frame(admin_verb, allow_admin=False)
+            self.assertIn("administrative", str(ctx.exception).lower())
 
         # 4. Field length boundary enforcement (>1024 characters per field)
         oversized_field = "A" * 1025
@@ -343,6 +350,199 @@ class TestVAPTSecurity(unittest.TestCase):
         valid_passkey = "merchant_nizi_lane_984"
         self.assertEqual(validate_custom_api_key(valid_passkey), valid_passkey)
         self.assertGreaterEqual(calculate_shannon_entropy(valid_passkey), 2.2)
+
+    # ── 8. NIZI-004 Dashboard Raw Command Deprecation & IPC Protocol ─────────
+
+    def test_nizi_004_raw_command_deprecation(self):
+        """
+        Verify that the Raw Command card is fully removed from the dashboard,
+        and that the API endpoint strictly enforces authentication, verb allowlisting,
+        and control character rejection.
+        """
+        base_dir = Path(__file__).resolve().parent.parent
+
+        # 1. Dashboard UI deprecation verification
+        index_html = (base_dir / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("rawCommand", index_html, "rawCommand input must be removed from index.html")
+        self.assertNotIn("sendRaw()", index_html, "sendRaw dispatch must be removed from index.html")
+        self.assertNotIn("Raw Command", index_html, "Raw Command card title must be removed from index.html")
+
+        app_js = (base_dir / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("function sendRaw", app_js, "sendRaw function must be removed from app.js")
+
+        # 2. Server API contract: unauthenticated probe returns 401
+        res_unauth = self.client.post("/api/command", json={"command": "ZZZTEST"})
+        self.assertEqual(res_unauth.status_code, 401)
+        self.assertFalse(res_unauth.get_json()["success"])
+
+        # 3. Server API contract: unapproved audit verb returns 400
+        res_verb = self.client.post(
+            "/api/command",
+            headers={"X-API-Key": self.valid_key},
+            json={"command": "ZZZTEST"},
+        )
+        self.assertEqual(res_verb.status_code, 400)
+        self.assertIn("not permitted", res_verb.get_json()["error"])
+
+        # 4. Server API contract: CR/LF injection returns 400
+        res_crlf = self.client.post(
+            "/api/command",
+            headers={"X-API-Key": self.valid_key},
+            json={"command": "QR**100.00\r\nFORMAT"},
+        )
+        self.assertEqual(res_crlf.status_code, 400)
+        self.assertIn("illegal control characters", res_crlf.get_json()["error"])
+
+    # ── 9. NIZI-009 Centralized Anti-Forgery State Machine & Session Binding ─────
+
+    def test_nizi_009_core_anti_forgery_state_machine(self):
+        """
+        Verify that the centralized extension core (NiziPosCore in content-core.js) enforces:
+        1. Active session state machine tracking and terminal state locking (TERMINAL_PAID, TERMINAL_FAILED).
+        2. Centralized EMV tag parsing (tags 53, 54, 62) to bind amount, currency, and transaction ID.
+        3. Zero-fallback fail-closed multi-factor correlation (transactionIds, exact numerical amount).
+        4. Session TTL expiration (15 minutes under ISO 27001 A.14.1.3).
+        5. Absolute rejection of device PASS commands when no matching active session exists.
+        """
+        base_dir = Path(__file__).resolve().parent.parent
+        core_js = (base_dir / "extension" / "core" / "content-core.js").read_text(encoding="utf-8")
+
+        # 1. Centralized active session state machine tracking and terminal state locking
+        self.assertIn("activeSession", core_js)
+        self.assertIn("TERMINAL_PAID", core_js)
+        self.assertIn("TERMINAL_FAILED", core_js)
+        self.assertIn("QR_ACTIVE", core_js)
+        self.assertIn("SESSION_TTL_MS", core_js)
+
+        # 2. Centralized EMV parsing
+        self.assertIn("parseEmvData", core_js)
+        self.assertIn('tag === "54"', core_js)
+        self.assertIn('tag === "62"', core_js)
+
+        # 3. Multi-factor session correlation (Zero-fallback, strict fail-closed)
+        self.assertIn("activeSession.transactionIds", core_js)
+        self.assertIn("activeSession.amount", core_js)
+        self.assertIn("Zero-Fallback Fail-Closed", core_js)
+
+        # 4. Live execution simulation of the state machine via Node.js
+        node_sim_script = f"""
+const fs = require('fs');
+let code = fs.readFileSync({json.dumps(str(base_dir / "extension" / "core" / "content-core.js"))}, 'utf8');
+
+let sentCommands = [];
+let window = {{
+  location: {{ hostname: 'fonebiz.fonepay.com' }},
+  addEventListener: () => {{}},
+  NiziPosCommands: {{
+    buildQrCommand: (amt, title, qr) => 'QR**' + amt + '**' + title + '**' + qr,
+    buildPassCommand: (amt, title) => 'PASS**' + amt + '**' + title,
+    buildFailCommand: (amt, title) => 'FAIL**' + amt + '**' + title,
+    buildWaitCommand: (amt, title) => 'WAIT**' + amt + '**' + title,
+  }}
+}};
+let document = {{
+  head: {{ appendChild: () => {{}} }},
+  body: {{ appendChild: () => {{}} }},
+  createElement: () => ({{ style: {{}}, appendChild: () => {{}}, remove: () => {{}}, querySelector: () => null, addEventListener: () => {{}} }}),
+  getElementById: () => null,
+  querySelector: () => null,
+  addEventListener: () => {{}}
+}};
+let chrome = {{
+  runtime: {{
+    sendMessage: (msg) => {{
+      if (msg.type === 'SEND_DATA') sentCommands.push(msg.data);
+    }},
+    onMessage: {{ addListener: () => {{}} }},
+    lastError: null
+  }},
+  storage: {{
+    onChanged: {{ addListener: () => {{}} }},
+    sync: {{ get: () => {{}} }},
+    local: {{ get: () => {{}} }}
+  }}
+}};
+
+eval(code);
+const Core = window.NiziPosCore;
+
+// 1. Forged completion before session armed -> rejected
+Core.setPaymentStatus('paid', {{ transactionId: 'FORGED_001', amount: '500.00' }});
+if (sentCommands.length !== 0) process.exit(101);
+
+// 2. Arm session
+Core.setPaymentData({{ qrMessage: '00020101021254045000530352462150511TEST_TXN_01', amount: '5000.00' }});
+if (!Core.getActiveSession() || !Core.getActiveSession().transactionIds.includes('TEST_TXN_01')) process.exit(102);
+
+// 3. Forged unindexed frame -> rejected
+Core.setPaymentStatus('paid');
+if (sentCommands.length !== 0) process.exit(103);
+
+// 4. Forged mismatched ID -> rejected
+Core.setPaymentStatus('paid', {{ transactionId: 'WRONG_ID', amount: '5000.00' }});
+if (sentCommands.length !== 0) process.exit(104);
+
+// 5. Forged mismatched amount (Rs 1 vs Rs 5000) -> rejected
+Core.setPaymentStatus('paid', {{ transactionId: 'TEST_TXN_01', amount: '1.00' }});
+if (sentCommands.length !== 0) process.exit(105);
+
+// 6. Valid completion with omitted amount (e.g. Sutra returning 1 for rcid) -> PASS sent
+Core.setPaymentStatus('paid', {{ transactionId: 'TEST_TXN_01' }});
+if (sentCommands.length !== 1 || !sentCommands[0].includes('PASS**Rs. 5000.00')) process.exit(106);
+
+// 7. Anti-replay: duplicate PASS rejected
+sentCommands = [];
+Core.setPaymentStatus('paid', {{ transactionId: 'TEST_TXN_01', amount: '5000.00' }});
+if (sentCommands.length !== 0) process.exit(107);
+
+// 8. Cross-session invalidation when new QR is generated
+Core.setPaymentData({{ qrMessage: '0002010102125403100530352462150511TEST_TXN_02', amount: '100.00' }});
+// Delayed completion for old QR -> rejected
+Core.setPaymentStatus('paid', {{ transactionId: 'TEST_TXN_01', amount: '5000.00' }});
+if (sentCommands.length !== 0) process.exit(108);
+
+// 9. Valid completion for new QR -> PASS sent
+Core.setPaymentStatus('paid', {{ transactionId: 'TEST_TXN_02', amount: '100.00' }});
+if (sentCommands.length !== 1 || !sentCommands[0].includes('PASS**Rs. 100.00')) process.exit(109);
+
+process.exit(0);
+"""
+        proc = subprocess.run(["node", "-e", node_sim_script], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, f"Node simulation failed with code {proc.returncode}: {proc.stderr}")
+
+    def test_nizi_009_all_site_adapters_exact_code_mapping_and_zero_fallbacks(self):
+        """
+        Verify that ALL site adapters (Fonepay, NepalPay, Revenue FCGO, Sutra FCGO, Sutrarajaswa FCGO) enforce:
+        1. Elimination of insecure substring matching on message text.
+        2. Complete eradication of loose fallback bypasses (e.g. currentSessionAmount == null -> return true).
+        3. Forwarding of structured transaction context to NiziPosCore without ad-hoc nonces.
+        """
+        base_dir = Path(__file__).resolve().parent.parent
+        adapters = [
+            ("fonepay", "content-fonepay.js"),
+            ("nepalpay", "content-nepalpay.js"),
+            ("revenue.fcgo", "content-revenue.fcgo.js"),
+            ("sutra.fcgo", "content-sutra.fcgo.js"),
+            ("sutrarajaswa.fcgo", "content-sutrarajaswa.fcgo.js"),
+        ]
+
+        for adapter_name, content_name in adapters:
+            content_path = base_dir / "extension" / "sites" / adapter_name / content_name
+            content_text = content_path.read_text(encoding="utf-8")
+
+            # 1. Elimination of insecure substring matching on message text
+            self.assertNotIn('message.indexOf("SUCCESS")', content_text, f"{adapter_name} has substring matching")
+            self.assertNotIn('message.indexOf("PAID")', content_text, f"{adapter_name} has substring matching")
+
+            # 2. Elimination of insecure fallback bypasses
+            self.assertNotIn("currentSessionAmount == null) return true", content_text, f"{adapter_name} has loose fallback")
+            self.assertNotIn("completionAmount == null) return true", content_text, f"{adapter_name} has loose fallback")
+
+            # 3. Structured delegation to NiziPosCore
+            self.assertIn("NiziPosCore.setPaymentData", content_text, f"{adapter_name} missing NiziPosCore.setPaymentData")
+            self.assertIn("NiziPosCore.setPaymentStatus", content_text, f"{adapter_name} missing NiziPosCore.setPaymentStatus")
+
+
 
 
 if __name__ == "__main__":

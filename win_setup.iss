@@ -19,7 +19,8 @@ AppMutex=NiziPOSConnectorMutex
 AppVersion={#AppVer}
 AppPublisher=Yarsa Tech
 AppPublisherURL=https://yarsa.tech/
-DefaultDirName={autopf}\NiziPOSConnector
+ArchitecturesInstallIn64BitMode=x64compatible
+DefaultDirName={commonpf}\NiziPOSConnector
 DefaultGroupName=Nizi POS Connector
 OutputDir=dist
 OutputBaseFilename=NiziPOSConnector-Installer-{#AppVer}-{#AppArch}
@@ -29,16 +30,17 @@ DisableProgramGroupPage=yes
 Compression=lzma
 SolidCompression=yes
 PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
 
+[Dirs]
+Name: "{app}"; Permissions: users-readexec
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\*"
 
 [Files]
-Source: "dist\NiziPOSConnector\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
-Source: "dist\NiziPOSConnector\ota-updater.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\NiziPOSConnector\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; Permissions: users-readexec
+Source: "dist\NiziPOSConnector\ota-updater.exe"; DestDir: "{app}"; Flags: ignoreversion; Permissions: users-readexec
 
 [Icons]
 Name: "{group}\Nizi POS Connector"; Filename: "{app}\NiziPOSConnector.exe"; WorkingDir: "{app}"

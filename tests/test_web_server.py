@@ -231,13 +231,39 @@ class TestWebServerRoutes(unittest.TestCase):
         )
         self.assertEqual(res.status_code, 400)
 
-        # Command with unapproved verb fails with 400
+        # Command with unapproved verb fails with 400 (NIZI-004)
         res = self.client.post(
             "/api/command",
             json={"command": "DROP_DATABASE**payload"},
             headers=self.headers,
         )
         self.assertEqual(res.status_code, 400)
+
+        # Audit probe verb ZZZTEST fails with 400 (NIZI-004)
+        res_probe = self.client.post(
+            "/api/command",
+            json={"command": "ZZZTEST"},
+            headers=self.headers,
+        )
+        self.assertEqual(res_probe.status_code, 400)
+        self.assertIn("not permitted", res_probe.get_json()["error"])
+
+        # Administrative verbs are rejected from API with 400 (NIZI-004)
+        for admin_verb in ["FORMAT", "RESET", "BLE_CHG_PIN**1234**5678"]:
+            res_admin = self.client.post(
+                "/api/command",
+                json={"command": admin_verb},
+                headers=self.headers,
+            )
+            self.assertEqual(res_admin.status_code, 400)
+            self.assertIn("administrative", res_admin.get_json()["error"])
+
+        # Unauthenticated request fails with 401 Unauthorized
+        res_unauth = self.client.post(
+            "/api/command",
+            json={"command": "ZZZTEST"},
+        )
+        self.assertEqual(res_unauth.status_code, 401)
 
     def test_failed_auth_rate_limiting(self):
         reset_rate_limits()

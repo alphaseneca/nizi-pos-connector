@@ -83,16 +83,55 @@ Safely closes the serial connection.
 
 ---
 
-### 4. Send Command
+### 4. Send Transaction Command
 **`POST /api/command`**  
-Sends a raw command string to the device.
+Dispatches an authenticated, allowlisted operational command frame to the connected serial display device (e.g. displaying dynamic QR codes, payment status screens, text, or device wake/idle states).
+
+> [!NOTE]
+> **VAPT & Protocol Validation Standards (ISO 27001 A.14.1.2 / OWASP ASVS V5):**  
+> While the diagnostic dashboard user interface has deprecated and removed the interactive free-form raw command box, this authenticated API endpoint remains the standard, fully backward-compatible integration channel for POS, billing, and browser extension integrations.  
+> Before any frame is written to the UART bus, the input is strictly validated by `validate_serial_frame(command, allow_admin=False)`:
+> 1. **Control Character Sanitization:** Injections of linebreaks (`\r`, `\n`), null bytes (`\x00`), or control characters (`\x00-\x1f`, `\x7f`) are rejected immediately with `HTTP 400 Bad Request` (`Command contains illegal control characters`).
+> 2. **Verb Allowlisting:** Only safe operational transaction verbs (`QR`, `WAIT`, `PASS`, `FAIL`, `INFO`, `TEXT`, `WARN`, `IDLE`, `WAKE`, `VOLUME`, `BRIGHTNESS`, `SCREENTIME`, `TIMEOUT`, `ACTIVATE_BUZZER`) are permitted. Unrecognized verbs (e.g. audit probe `ZZZTEST`) are rejected with `HTTP 400 Bad Request` (`Verb '...' is not permitted`).
+> 3. **Administrative Protection:** Administrative maintenance verbs (`RESET`, `FORMAT`, `BLE_CHG_PIN`, `BLE_RESET_PIN`, `START_RTIMAGE`) are rejected over network API requests with `HTTP 400 Bad Request` (`Verb requires dedicated administrative authorization`).
+> 4. **Token Length Boundaries:** Parameter tokens cannot exceed 1024 characters per delimiter segment.
+
+**Headers:**
+```http
+X-API-Key: your_installation_api_key
+Content-Type: application/json
+```
 
 **Body (JSON):**
 ```json
 {
-  "command": "IDLE"
+  "command": "QR**150.00**SCAN TO PAY**upi://pay?pa=merchant@bank&pn=Merchant&am=150.00"
 }
 ```
+
+**Responses:**
+- `200 OK`: Command accepted and transmitted over serial.
+  ```json
+  {
+    "success": true,
+    "response": "QR_OK",
+    "error": null
+  }
+  ```
+- `400 Bad Request`: Command contains illegal control characters or unpermitted verb.
+  ```json
+  {
+    "success": false,
+    "error": "Verb 'ZZZTEST' is not permitted"
+  }
+  ```
+- `401 Unauthorized`: Missing or invalid `X-API-Key`.
+  ```json
+  {
+    "success": false,
+    "error": "Unauthorized"
+  }
+  ```
 
 ---
 
@@ -386,12 +425,12 @@ Connections missing the token or using an invalid token will be automatically re
 ### Client-to-Server Events
 
 #### `send_command`
-Sends a raw command to the device (alternative to the POST `/api/command` endpoint).
+Dispatches an operational command frame to the device (alternative to the POST `/api/command` endpoint). Enforces the same protocol validation and verb allowlisting (`SAFE_TRANSACTION_VERBS`) with CR/LF rejection before serial dispatch. Administrative verbs (`FORMAT`, `RESET`, `BLE_*`) are strictly blocked.
 
 **Payload:**
 ```json
 {
-  "command": "IDLE"
+  "command": "PASS**Rs. 150.00**Payment successful"
 }
 ```
 

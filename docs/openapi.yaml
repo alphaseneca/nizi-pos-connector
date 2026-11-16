@@ -69,7 +69,11 @@ paths:
 
   /api/command:
     post:
-      summary: Send raw command
+      summary: Send transaction command
+      description: |
+        Dispatches an operational command frame (e.g. QR, WAIT, PASS, FAIL, TEXT, IDLE) to the connected display.
+        Enforces strict verb allowlisting (SAFE_TRANSACTION_VERBS) and rejects control characters (\r, \n, \x00)
+        before serial transmission. Administrative commands (FORMAT, RESET, BLE_CHG_PIN) are rejected over network API.
       requestBody:
         required: true
         content:
@@ -80,9 +84,37 @@ paths:
               properties:
                 command:
                   type: string
+                  example: "QR**150.00**SCAN TO PAY**upi://pay?ref=123"
       responses:
         '200':
-          description: OK
+          description: Command successfully validated and dispatched to device
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  response:
+                    type: string
+                  error:
+                    type: string
+                    nullable: true
+        '400':
+          description: Command failed protocol validation (unapproved verb, control character injection, or admin verb)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+                    example: "Verb 'ZZZTEST' is not permitted"
+        '401':
+          description: Unauthorized - missing or invalid X-API-Key header
 
   /api/settings:
     get:

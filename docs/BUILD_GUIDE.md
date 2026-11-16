@@ -62,6 +62,12 @@ iscc win_setup.iss
 
 The installer packages `dist\NiziPOSConnector\` into `dist\NiziPOSConnector-Installer-<version>-x64.exe`.
 
+### Windows Security & Installation Hardening (ISO 27001 A.12.1.2 / NIZI-005)
+- **Target Path:** The installer targets `C:\Program Files\NiziPOSConnector\` (`DefaultDirName={commonpf}\NiziPOSConnector`, `ArchitecturesInstallIn64BitMode=x64compatible`).
+- **Administrative Privileges:** Configured with `PrivilegesRequired=admin` and `PrivilegesRequiredOverridesAllowed=none`, suppressing per-user dialogs and enforcing Windows UAC elevation before installation.
+- **Access Control Lists (ACLs):** Binary assets and directories are configured with `Permissions: users-readexec`, allowing unprivileged user accounts to execute the service while preventing unauthorized DLL or binary modification.
+- **User State Isolation:** Mutable configuration and DPAPI encrypted credentials reside strictly in `%LOCALAPPDATA%\Yarsa Tech\Nizi POS Connector\`.
+
 ## macOS Package Installer (.pkg)
 
 Compile the macOS native application bundle, generate ICNS icons, disable bundle relocation, and generate the signed `.pkg` installer:
