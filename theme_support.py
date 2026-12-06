@@ -367,12 +367,12 @@ QTextEdit#logDisplay {{
 
 QComboBox {{
     font-size: 9.5pt;
-    padding: 6px 10px;
+    padding: 0px 10px;
     border: 1px solid {c['border']};
     border-radius: {c['border_radius_md']};
     background-color: {c['input_bg']};
     color: {c['text_primary']};
-    min-height: 20px;
+    min-height: 30px;
 }}
 QComboBox:hover {{ border-color: {c['border_hover']}; }}
 QComboBox:focus {{ border-color: {c['accent']}; }}
@@ -396,7 +396,8 @@ QComboBox QAbstractItemView {{
     padding: 4px;
 }}
 QComboBox QAbstractItemView::item {{
-    padding: 6px 10px;
+    padding: 0px 10px;
+    min-height: 28px;
     border-radius: 6px;
     color: {c['text_primary']};
 }}
@@ -407,12 +408,12 @@ QComboBox QAbstractItemView::item:hover {{
 
 QLineEdit {{
     font-size: 9.5pt;
-    padding: 6px 10px;
+    padding: 0px 10px;
     border: 1px solid {c['border']};
     border-radius: {c['border_radius_md']};
     background-color: {c['input_bg']};
     color: {c['text_primary']};
-    min-height: 20px;
+    min-height: 30px;
 }}
 QLineEdit:hover {{ border-color: {c['border_hover']}; }}
 QLineEdit:focus {{ border: 1.5px solid {c['accent']}; }}
@@ -634,7 +635,8 @@ def get_dialog_stylesheet(is_light: bool) -> str:
             border-color: {c['border']};
         }}
         QListWidget::item {{
-            padding: 6px 10px;
+            padding: 0px 10px;
+            min-height: 28px;
             border-radius: 6px;
             border: none;
             outline: none;

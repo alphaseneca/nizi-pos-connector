@@ -39,7 +39,6 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QStackedWidget,
-    QStyledItemDelegate,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -50,6 +49,7 @@ from ota.firmware_api import build_update_url, extract_model_code, get_languages
 from theme_support import get_flyout_stylesheet, get_theme_tokens, prefers_light_theme
 from ui_components import (
     CenteredPushButton,
+    CompactItemDelegate,
     InsetGroupedCard,
     SwiftSegmentedControl,
     SwiftTabBar,
@@ -76,8 +76,10 @@ class SafeComboBox(QComboBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.setView(QListView())
-        self.setItemDelegate(QStyledItemDelegate(self))
+        view = QListView()
+        view.setUniformItemSizes(True)
+        self.setView(view)
+        self.setItemDelegate(CompactItemDelegate(28, self))
         self.activated.connect(lambda _: self.clearFocus())
 
     def hidePopup(self):

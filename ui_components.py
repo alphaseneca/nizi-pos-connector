@@ -38,6 +38,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
     QStyle,
     QStyleOptionButton,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
@@ -235,6 +236,18 @@ class CenteredPushButton(QPushButton):
         painter.end()
 
 
+class CompactItemDelegate(QStyledItemDelegate):
+    """Item delegate enforcing consistent compact row height across dropdowns and lists."""
+
+    def __init__(self, row_height: int = 28, parent=None):
+        super().__init__(parent)
+        self._row_height = row_height
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        return QSize(size.width(), self._row_height)
+
+
 def make_hairline_divider() -> QFrame:
     """Create a 1px Apple HIG hairline inset separator."""
     line = QFrame()
@@ -424,6 +437,18 @@ class SwiftSegmentedControl(QWidget):
             painter.drawText(seg_rect, Qt.AlignmentFlag.AlignCenter, label)
 
         painter.end()
+
+
+class CompactItemDelegate(QStyledItemDelegate):
+    """Item delegate enforcing consistent compact row height across dropdowns and lists."""
+
+    def __init__(self, row_height: int = 28, parent=None):
+        super().__init__(parent)
+        self._row_height = row_height
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        return QSize(size.width(), self._row_height)
 
 
 class SwiftTabBar(QWidget):
@@ -1105,6 +1130,8 @@ class SettingsDialog(QDialog):
         cors_layout.addWidget(self.cors_error_lbl)
 
         self.origins_list = QListWidget()
+        self.origins_list.setUniformItemSizes(True)
+        self.origins_list.setItemDelegate(CompactItemDelegate(28, self.origins_list))
         self.origins_list.setMinimumHeight(104)
         self.origins_list.setMaximumHeight(130)
         for origin in self.config.cors_allowed_origins:
