@@ -148,6 +148,45 @@ class UpdateManager:
             return installed_dir.parent.parent
         return installed_dir
 
+    @staticmethod
+    def launch_ota_updater(
+        *,
+        updater_exe: Path,
+        main_exe: Path,
+        installed_dir: Path,
+        staging_dir: Path | str,
+        zip_path: Path,
+        log_file: Path | str,
+        new_version: str,
+    ) -> None:
+        """Spawn the external OTA updater, staging a temp copy on macOS .app bundles."""
+        target_dir = UpdateManager._resolve_ota_target_dir(installed_dir)
+        spawn_updater = Path(updater_exe)
+        spawn_cwd = Path(installed_dir)
+        if sys.platform.startswith("darwin") and target_dir != installed_dir:
+            staged_updater = Path(staging_dir) / spawn_updater.name
+            shutil.copy2(spawn_updater, staged_updater)
+            os.chmod(staged_updater, 0o755)
+            spawn_updater = staged_updater
+            spawn_cwd = Path(staging_dir)
+        subprocess.Popen(
+            [
+                str(spawn_updater),
+                "--target-dir",
+                str(target_dir),
+                "--update-zip",
+                str(zip_path),
+                "--main-exe",
+                str(main_exe),
+                "--log-file",
+                str(log_file),
+                "--new-version",
+                str(new_version),
+            ],
+            close_fds=True,
+            cwd=str(spawn_cwd),
+        )
+
     def _write_log(self, msg: str):
         try:
             self.config_dir.mkdir(parents=True, exist_ok=True)
@@ -349,24 +388,14 @@ class UpdateManager:
                     ),
                 )
                 return False
-            log_path = str(self.log_file)
-            target_dir = self._resolve_ota_target_dir(installed_dir)
-            subprocess.Popen(
-                [
-                    str(updater_exe),
-                    "--target-dir",
-                    str(target_dir),
-                    "--update-zip",
-                    str(zip_path),
-                    "--main-exe",
-                    str(main_exe),
-                    "--log-file",
-                    log_path,
-                    "--new-version",
-                    info.latest_version,
-                ],
-                close_fds=True,
-                cwd=str(installed_dir),
+            self.launch_ota_updater(
+                updater_exe=updater_exe,
+                main_exe=main_exe,
+                installed_dir=installed_dir,
+                staging_dir=staging_dir,
+                zip_path=zip_path,
+                log_file=self.log_file,
+                new_version=info.latest_version,
             )
             return True
         except OTALocalCancelled:

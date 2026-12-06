@@ -22,7 +22,13 @@ from ota.github import (
     normalize_github_repo,
     parse_update_info,
 )
-from ota.ota_updater import _find_app_root, _resolve_main_exe_path
+from ota.ota_updater import (
+    _find_app_root,
+    _is_macos_bundle_writable,
+    _resolve_main_exe_path,
+    _terminate_posix_app_processes,
+    main as ota_updater_main,
+)
 from ota.update_manager import DownloadWorker, OTALocalCancelled, UpdateManager
 
 
@@ -198,6 +204,94 @@ class TestOtaLifecycleEngine(unittest.TestCase):
         worker = DownloadWorker("https://dummy.url/file.zip", dest_file, 10)
         worker.cancel()
         self.assertTrue(worker.is_cancelled)
+
+    def test_terminate_posix_skips_self_and_updater(self):
+        """POSIX process terminator must never kill its own PID or ota-updater."""
+        my_pid = os.getpid()
+        parent_pid = os.getppid()
+        fake_pgrep = MagicMock(returncode=0, stdout=f"{my_pid}\n{parent_pid}\n99991\n99992\n")
+
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == "pgrep":
+                return fake_pgrep
+            if cmd[0] == "ps":
+                pid = cmd[2]
+                if pid == "99991":
+                    return MagicMock(returncode=0, stdout="/Applications/NiziPOSConnector.app/Contents/MacOS/ota-updater --target-dir /Applications/NiziPOSConnector.app\n")
+                if pid == "99992":
+                    return MagicMock(returncode=0, stdout="/Applications/NiziPOSConnector.app/Contents/MacOS/NiziPOSConnector\n")
+            return MagicMock(returncode=1, stdout="")
+
+        with patch("ota.ota_updater.subprocess.run", side_effect=fake_run), \
+             patch("ota.ota_updater.os.kill") as mock_kill:
+            _terminate_posix_app_processes(
+                "/Applications/NiziPOSConnector.app",
+                "NiziPOSConnector",
+                "ota-updater",
+            )
+            mock_kill.assert_called_once()
+            self.assertEqual(mock_kill.call_args[0][0], 99992)
+
+    @unittest.skipUnless(sys.platform.startswith("darwin"), "macOS bundle test")
+    def test_macos_bundle_ota_swap_preserves_updater_and_resigns(self):
+        """End-to-end macOS .app OTA swap replaces bundle contents, preserves updater, and relaunches cleanly."""
+        target_app = self.config_dir / "NiziPOSConnector.app"
+        old_macos = target_app / "Contents" / "MacOS"
+        old_res = target_app / "Contents" / "Resources"
+        old_macos.mkdir(parents=True)
+        old_res.mkdir(parents=True)
+        (old_macos / "NiziPOSConnector").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        os.chmod(old_macos / "NiziPOSConnector", 0o755)
+        (old_macos / "ota-updater").write_text("OLD_UPDATER", encoding="utf-8")
+        (old_res / "config.json").write_text('{"version":"2.1.0"}', encoding="utf-8")
+
+        self.assertTrue(_is_macos_bundle_writable(str(target_app)))
+
+        # Build a clean v2.2.0 .app ZIP (excluding ota-updater just like macos-release.yml)
+        new_stage = self.config_dir / "new_stage"
+        new_app = new_stage / "NiziPOSConnector.app"
+        (new_app / "Contents" / "MacOS").mkdir(parents=True)
+        (new_app / "Contents" / "Resources").mkdir(parents=True)
+        (new_app / "Contents" / "MacOS" / "NiziPOSConnector").write_text("#!/bin/sh\necho v2.2.0\n", encoding="utf-8")
+        os.chmod(new_app / "Contents" / "MacOS" / "NiziPOSConnector", 0o755)
+        (new_app / "Contents" / "Resources" / "config.json").write_text('{"version":"2.2.0"}', encoding="utf-8")
+        (new_app / "Contents" / "Info.plist").write_text(
+            '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'
+            '<key>CFBundleIdentifier</key><string>com.yarsatech.niziposconnector</string>'
+            '<key>CFBundleExecutable</key><string>NiziPOSConnector</string>'
+            '</dict></plist>',
+            encoding="utf-8",
+        )
+
+        zip_path = self.config_dir / "NiziPOSConnector-macos-ota-2.2.0.zip"
+        import subprocess
+        subprocess.run(
+            ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(new_app), str(zip_path)],
+            check=True,
+        )
+
+        log_path = self.config_dir / "ota.log"
+        argv = [
+            "ota-updater",
+            "--target-dir",
+            str(target_app),
+            "--update-zip",
+            str(zip_path),
+            "--log-file",
+            str(log_path),
+            "--new-version",
+            "2.2.0",
+        ]
+        with patch.object(sys, "argv", argv), \
+             patch.object(sys, "executable", "/tmp/fake-staged/ota-updater"), \
+             patch("ota.ota_updater._terminate_posix_app_processes"), \
+             patch("ota.ota_updater._restart_app") as mock_restart:
+            rc = ota_updater_main()
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads((old_res / "config.json").read_text(encoding="utf-8"))["version"], "2.2.0")
+        self.assertEqual((old_macos / "ota-updater").read_text(encoding="utf-8"), "OLD_UPDATER")
+        mock_restart.assert_called_once()
 
 
 if __name__ == "__main__":

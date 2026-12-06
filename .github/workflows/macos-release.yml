@@ -4,12 +4,6 @@ on:
   push:
     tags:
       - "v*"
-    branches:
-      - main
-      - "feat/**"
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       version:
@@ -87,6 +81,7 @@ jobs:
           export PKG_VERSION="${PKG_VERSION:-2.2.0}"
 
           echo "APP_VERSION_STRIPPED=$VERSION" >> "$GITHUB_ENV"
+          echo "NIZI_CONFIG_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "MACOS_PKG_VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
 
           python - <<'PY'

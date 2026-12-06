@@ -60,6 +60,38 @@ class TestBackendRpc(unittest.TestCase):
                     self.assertEqual(out["cors_mode"], "allow_all")
                     self.assertEqual(out["cors_allowed_origins"], ["http://test.localhost:8005"])
 
+    def test_darwin_launch_ota_updater_stages_outside_bundle(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            macos_dir = root / "NiziPOSConnector.app" / "Contents" / "MacOS"
+            macos_dir.mkdir(parents=True)
+            updater_exe = macos_dir / "ota-updater"
+            main_exe = macos_dir / "NiziPOSConnector"
+            updater_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+            main_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+            staging = root / "staging"
+            staging.mkdir()
+            zip_path = staging / "update.zip"
+            zip_path.write_bytes(b"zip")
+
+            from ota.update_manager import UpdateManager
+
+            with patch("ota.update_manager.sys.platform", "darwin"), \
+                 patch("ota.update_manager.subprocess.Popen") as mock_popen:
+                UpdateManager.launch_ota_updater(
+                    updater_exe=updater_exe,
+                    main_exe=main_exe,
+                    installed_dir=macos_dir,
+                    staging_dir=staging,
+                    zip_path=zip_path,
+                    log_file=root / "ota.log",
+                    new_version="2.2.0",
+                )
+                spawned_cmd = mock_popen.call_args[0][0]
+                self.assertEqual(Path(spawned_cmd[0]), staging / "ota-updater")
+                self.assertEqual(mock_popen.call_args[1]["cwd"], str(staging))
+                self.assertEqual(spawned_cmd[spawned_cmd.index("--target-dir") + 1], str(root / "NiziPOSConnector.app"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -307,23 +307,14 @@ def _dispatch(device, method: str, params: dict[str, Any]) -> Any:
             shutil.rmtree(staging_dir, ignore_errors=True)
             raise RuntimeError("OTA updater or main executable not found inside app bundle.")
 
-        target_dir = UpdateManager._resolve_ota_target_dir(installed_dir)
-        subprocess.Popen(
-            [
-                str(updater_exe),
-                "--target-dir",
-                str(target_dir),
-                "--update-zip",
-                str(zip_path),
-                "--main-exe",
-                str(main_exe),
-                "--log-file",
-                str(config.config_dir / "ota.log"),
-                "--new-version",
-                latest_version,
-            ],
-            close_fds=True,
-            cwd=str(installed_dir),
+        UpdateManager.launch_ota_updater(
+            updater_exe=updater_exe,
+            main_exe=main_exe,
+            installed_dir=installed_dir,
+            staging_dir=staging_dir,
+            zip_path=zip_path,
+            log_file=config.config_dir / "ota.log",
+            new_version=latest_version,
         )
         return {"launched": True}
 
