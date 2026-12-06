@@ -10,8 +10,19 @@ enum BrandTheme {
     static let amber = Color(red: 245.0 / 255.0, green: 158.0 / 255.0, blue: 11.0 / 255.0)     // #F59E0B
     static let cardCorner: CGFloat = 12
     static let controlCorner: CGFloat = 8
-    static let hairline = Color(nsColor: .separatorColor).opacity(0.6)
     static let spring = Animation.spring(response: 0.28, dampingFraction: 0.82)
+
+    static func cardStroke(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
+    }
+
+    static func subtleFill(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
+    }
+
+    static func fieldFill(for scheme: ColorScheme) -> Color {
+        Color(nsColor: .textBackgroundColor).opacity(scheme == .dark ? 0.68 : 0.92)
+    }
 
     private static let ciContext = CIContext(options: nil)
 
@@ -100,6 +111,8 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     case light
     case dark
 
+    static let storageKey = "appearanceMode"
+
     var id: String { rawValue }
 
     var label: String {
@@ -126,12 +139,27 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
         }
     }
 
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .auto: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
     var next: AppearanceMode {
         switch self {
         case .auto: return .dark
         case .dark: return .light
         case .light: return .auto
         }
+    }
+
+    @MainActor
+    static func applyStoredAppearance() {
+        let raw = UserDefaults.standard.string(forKey: storageKey) ?? AppearanceMode.auto.rawValue
+        let mode = AppearanceMode(rawValue: raw) ?? .auto
+        NSApp.appearance = mode.nsAppearance
     }
 }
 
@@ -154,10 +182,7 @@ struct GroupedSurfaceCard<Content: View>: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: BrandTheme.cardCorner, style: .continuous)
-                    .strokeBorder(
-                        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12),
-                        lineWidth: 1
-                    )
+                    .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
             )
     }
 }
@@ -239,25 +264,38 @@ struct TactileSecondaryButtonStyle: ButtonStyle {
 }
 
 struct TactileTileButtonStyle: ButtonStyle {
-    var iconColor: Color = .secondary
-
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(configuration.isPressed ? 0.55 : 0.95))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(BrandTheme.hairline, lineWidth: 1)
-            )
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+        StyledBody(configuration: configuration)
+    }
+
+    private struct StyledBody: View {
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
+        let configuration: Configuration
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .padding(.horizontal, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(
+                            Color(nsColor: .controlBackgroundColor).opacity(
+                                configuration.isPressed && isEnabled ? 0.65 : (colorScheme == .dark ? 0.95 : 1.0)
+                            )
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
+                )
+                .opacity(isEnabled ? 1.0 : 0.48)
+                .scaleEffect(configuration.isPressed && isEnabled ? 0.96 : 1.0)
+                .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+        }
     }
 }
 

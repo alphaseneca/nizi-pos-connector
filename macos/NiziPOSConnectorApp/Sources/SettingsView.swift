@@ -4,7 +4,8 @@ import AppKit
 struct SettingsView: View {
     @ObservedObject var backend: BackendClient
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .auto
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppearanceMode.storageKey) private var appearanceMode: AppearanceMode = .auto
 
     @State private var copied = false
     @State private var newOrigin = ""
@@ -372,11 +373,11 @@ struct SettingsView: View {
                                     .frame(height: 152)
                                     .background(
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
+                                            .fill(BrandTheme.fieldFill(for: colorScheme))
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                                            .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
                                     )
                                 }
                             }
@@ -413,6 +414,9 @@ struct SettingsView: View {
         }
         .frame(width: 520, height: 620)
         .tint(BrandTheme.red)
+        .onChange(of: appearanceMode) { _, mode in
+            NSApp.appearance = mode.nsAppearance
+        }
         .onAppear {
             localCorsMode = backend.corsMode
             localOrigins = backend.corsAllowedOrigins
@@ -427,6 +431,7 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showCustomKeySheet) {
             CustomApiKeySheet(backend: backend)
+                .preferredColorScheme(appearanceMode.colorScheme)
         }
         .alert("Add Origin", isPresented: Binding(
             get: { pendingAddOrigin != nil },

@@ -91,6 +91,7 @@ struct QuickActionsPage: View {
 
 struct DeviceConfigPage: View {
     @ObservedObject var backend: BackendClient
+    @Environment(\.colorScheme) private var colorScheme
     @State private var qrTimeout: String = "300"
     @State private var pfTimeout: String = "20"
     @State private var showChangePin = false
@@ -325,7 +326,11 @@ struct DeviceConfigPage: View {
                     .padding(8)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
+                            .fill(BrandTheme.fieldFill(for: colorScheme))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
                     )
                 }
             }
@@ -353,6 +358,7 @@ struct DeviceConfigPage: View {
 
 struct UploadImagesPage: View {
     @ObservedObject var backend: BackendClient
+    @Environment(\.colorScheme) private var colorScheme
     @State private var wallpaperPath: String? = nil
     @State private var wallpaperSlot: Int = 0
     @State private var wallpaperSize: Int = 0
@@ -510,10 +516,10 @@ struct UploadImagesPage: View {
     private func imageThumbnail(path: String?) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
+                .fill(BrandTheme.fieldFill(for: colorScheme))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                        .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
                 )
             if let path, let img = NSImage(contentsOfFile: path) {
                 Image(nsImage: img)
@@ -580,6 +586,7 @@ struct StatusScreenPage: View {
 
 struct QRDisplayPage: View {
     @ObservedObject var backend: BackendClient
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GroupedSurfaceCard {
@@ -598,15 +605,16 @@ struct QRDisplayPage: View {
                     Text("QR Payload").font(.system(size: 11.5)).foregroundStyle(.secondary)
                     TextEditor(text: $backend.qrPayload)
                         .font(.system(size: 12, design: .monospaced))
+                        .scrollContentBackground(.hidden)
                         .frame(height: 68)
                         .padding(4)
                         .background(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color(nsColor: .textBackgroundColor))
+                                .fill(BrandTheme.fieldFill(for: colorScheme))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                                .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
                         )
                 }
 
@@ -625,6 +633,7 @@ struct QRDisplayPage: View {
 
 struct TextDisplayPage: View {
     @ObservedObject var backend: BackendClient
+    @Environment(\.colorScheme) private var colorScheme
     @State private var title: String = "Main Title"
     @State private var subtitle: String = "Subtitle"
     @State private var message: String = "Message body"
@@ -646,15 +655,16 @@ struct TextDisplayPage: View {
                     Text("Message").font(.system(size: 11.5)).foregroundStyle(.secondary)
                     TextEditor(text: $message)
                         .font(.system(size: 12))
+                        .scrollContentBackground(.hidden)
                         .frame(height: 68)
                         .padding(4)
                         .background(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color(nsColor: .textBackgroundColor))
+                                .fill(BrandTheme.fieldFill(for: colorScheme))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                                .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
                         )
                 }
 
@@ -690,17 +700,21 @@ struct IdleModePage: View {
                 }
                 .pickerStyle(.segmented)
 
-                if backend.idleModeIndex == 0 || backend.idleModeIndex == 3 {
+                if backend.idleModeIndex == 0 {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Sleep (sec, min 30)").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            TextField("30", text: $backend.idleSleepSec).textFieldStyle(.roundedBorder)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Wake (sec)").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            TextField("120", text: $backend.idleWakeSec).textFieldStyle(.roundedBorder)
+                        }
+                    }
+                } else if backend.idleModeIndex == 3 {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Sleep Duration (sec, min 30)").font(.system(size: 11.5)).foregroundStyle(.secondary)
                         TextField("30", text: $backend.idleSleepSec).textFieldStyle(.roundedBorder)
-                    }
-                }
-
-                if backend.idleModeIndex == 0 {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Wake Duration (sec)").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        TextField("120", text: $backend.idleWakeSec).textFieldStyle(.roundedBorder)
                     }
                 }
 

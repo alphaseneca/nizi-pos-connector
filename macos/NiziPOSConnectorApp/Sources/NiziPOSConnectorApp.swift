@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
+        AppearanceMode.applyStoredAppearance()
         backend.start()
     }
 
@@ -35,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct NiziPOSConnectorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .auto
+    @AppStorage(AppearanceMode.storageKey) private var appearanceMode: AppearanceMode = .auto
 
     var body: some Scene {
         MenuBarExtra {
@@ -87,7 +88,8 @@ struct NiziPOSConnectorApp: App {
 struct ConnectorPanelView: View {
     @ObservedObject var backend: BackendClient
     @Environment(\.openWindow) private var openWindow
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .auto
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppearanceMode.storageKey) private var appearanceMode: AppearanceMode = .auto
     let isPopover: Bool
     let onPopOut: (() -> Void)?
 
@@ -114,7 +116,9 @@ struct ConnectorPanelView: View {
 
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) {
-                        appearanceMode = appearanceMode.next
+                        let nextMode = appearanceMode.next
+                        appearanceMode = nextMode
+                        NSApp.appearance = nextMode.nsAppearance
                     }
                 } label: {
                     Image(systemName: appearanceMode.iconName)
@@ -123,7 +127,7 @@ struct ConnectorPanelView: View {
                         .frame(width: 24, height: 24)
                         .background(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.22))
+                                .fill(BrandTheme.subtleFill(for: colorScheme))
                         )
                 }
                 .buttonStyle(.borderless)
@@ -134,13 +138,18 @@ struct ConnectorPanelView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color(nsColor: .quaternaryLabelColor).opacity(0.25)))
+                    .background(Capsule().fill(BrandTheme.subtleFill(for: colorScheme)))
 
                 if isPopover, let onPopOut {
                     Button(action: onPopOut) {
                         Image(systemName: "macwindow")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
+                            .frame(width: 24, height: 24)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(BrandTheme.subtleFill(for: colorScheme))
+                            )
                     }
                     .buttonStyle(.borderless)
                     .help("Open Control Window")
@@ -287,9 +296,11 @@ struct ConnectorPanelView: View {
                                             Image(systemName: tab.sfSymbol)
                                                 .font(.system(size: 11, weight: .semibold))
                                                 .foregroundStyle(active ? BrandTheme.red : .secondary)
+                                                .frame(width: 14)
                                             Text(tab.shortTitle)
                                                 .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                                                 .foregroundStyle(active ? .primary : .secondary)
+                                                .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 6)
@@ -297,7 +308,11 @@ struct ConnectorPanelView: View {
                                             if active {
                                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                                     .fill(Color(nsColor: .controlBackgroundColor))
-                                                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                            .strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
+                                                    )
+                                                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.18 : 0.06), radius: 2, y: 1)
                                                     .matchedGeometryEffect(id: "activeTabPill", in: tabNamespace)
                                             }
                                         }
@@ -309,7 +324,7 @@ struct ConnectorPanelView: View {
                             .padding(4)
                             .background(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.2))
+                                    .fill(BrandTheme.subtleFill(for: colorScheme))
                             )
 
                             Group {
@@ -365,17 +380,22 @@ struct ConnectorPanelView: View {
             .padding(.vertical, 10)
         }
         .frame(width: 420)
-        .background(.ultraThinMaterial)
+        .background(Color(nsColor: .windowBackgroundColor))
         .tint(BrandTheme.red)
+        .onChange(of: appearanceMode) { _, mode in
+            NSApp.appearance = mode.nsAppearance
+        }
         .animation(BrandTheme.spring, value: backend.connected)
         .sheet(isPresented: Binding(
             get: { backend.otaUpdate != nil },
             set: { if !$0 { backend.otaUpdate = nil } }
         )) {
             OtaUpdateSheet(backend: backend)
+                .preferredColorScheme(appearanceMode.colorScheme)
         }
         .sheet(isPresented: $showChangePinFromAlert) {
             ChangeBlePinSheet(backend: backend)
+                .preferredColorScheme(appearanceMode.colorScheme)
         }
         .alert("Default BLE PIN Active", isPresented: $backend.showBlePinWarning) {
             Button("Dismiss", role: .cancel) {}
