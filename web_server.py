@@ -189,7 +189,8 @@ def enforce_security_and_cors():
     if not constant_time_compare(provided_key, expected_key):
         if provided_key:
             _record_failed_auth(client_ip)
-        logger.warning("Unauthorized request to %s from %s", request.path, client_ip)
+        origin_hint = f" (Origin: {origin})" if origin else ""
+        logger.warning("Unauthorized request to %s from %s%s", request.path, client_ip, origin_hint)
         return jsonify({"success": False, "error": "Unauthorized"}), 401
 
     _clear_failed_auth(client_ip)
