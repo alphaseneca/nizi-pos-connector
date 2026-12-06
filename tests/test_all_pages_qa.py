@@ -34,7 +34,8 @@ class TestAllPagesQA(unittest.TestCase):
         self.flyout = TrayFlyout(self.dev, web_port=9121)
 
     def tearDown(self):
-        self.flyout.close()
+        self.flyout.dispose()
+        app.processEvents()
         self.patcher.stop()
 
     def test_page_selector_items_and_count(self):

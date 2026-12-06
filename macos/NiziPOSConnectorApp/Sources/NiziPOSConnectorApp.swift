@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct NiziPOSConnectorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .auto
 
     var body: some Scene {
         MenuBarExtra {
@@ -46,6 +47,7 @@ struct NiziPOSConnectorApp: App {
                     NSApp.activate(ignoringOtherApps: true)
                 }
             )
+            .preferredColorScheme(appearanceMode.colorScheme)
             .onAppear {
                 appDelegate.openWindowAction = {
                     openWindow(id: "control-panel")
@@ -63,18 +65,21 @@ struct NiziPOSConnectorApp: App {
                 isPopover: false,
                 onPopOut: nil
             )
+            .preferredColorScheme(appearanceMode.colorScheme)
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
         Window("Settings", id: "settings") {
             SettingsView(backend: appDelegate.backend)
+                .preferredColorScheme(appearanceMode.colorScheme)
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
         Settings {
             SettingsView(backend: appDelegate.backend)
+                .preferredColorScheme(appearanceMode.colorScheme)
         }
     }
 }
@@ -82,6 +87,7 @@ struct NiziPOSConnectorApp: App {
 struct ConnectorPanelView: View {
     @ObservedObject var backend: BackendClient
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .auto
     let isPopover: Bool
     let onPopOut: (() -> Void)?
 
@@ -105,6 +111,23 @@ struct ConnectorPanelView: View {
                 }
 
                 Spacer()
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        appearanceMode = appearanceMode.next
+                    }
+                } label: {
+                    Image(systemName: appearanceMode.iconName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.22))
+                        )
+                }
+                .buttonStyle(.borderless)
+                .help("Theme: \(appearanceMode.label) (click to switch)")
 
                 Text("v\(backend.appVersion)")
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))

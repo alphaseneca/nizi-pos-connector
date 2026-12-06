@@ -95,7 +95,48 @@ struct BrandLogoBadge: View {
     }
 }
 
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case auto
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .auto: return "Auto"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .auto: return "circle.lefthalf.filled"
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.fill"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .auto: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var next: AppearanceMode {
+        switch self {
+        case .auto: return .dark
+        case .dark: return .light
+        case .light: return .auto
+        }
+    }
+}
+
 struct GroupedSurfaceCard<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let padding: CGFloat
     @ViewBuilder let content: Content
 
@@ -109,11 +150,14 @@ struct GroupedSurfaceCard<Content: View>: View {
             .padding(padding)
             .background(
                 RoundedRectangle(cornerRadius: BrandTheme.cardCorner, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.75))
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(colorScheme == .dark ? 0.90 : 0.96))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: BrandTheme.cardCorner, style: .continuous)
-                    .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                    .strokeBorder(
+                        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12),
+                        lineWidth: 1
+                    )
             )
     }
 }
@@ -122,19 +166,29 @@ struct TactilePrimaryButtonStyle: ButtonStyle {
     var destructive: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .frame(minHeight: 30)
-            .background(
-                RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
-                    .fill(destructive ? Color.red : BrandTheme.red)
-                    .brightness(configuration.isPressed ? -0.06 : 0)
-            )
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+        StyledBody(configuration: configuration, destructive: destructive)
+    }
+
+    private struct StyledBody: View {
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: Configuration
+        let destructive: Bool
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(isEnabled ? 1.0 : 0.65))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .frame(minHeight: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
+                        .fill((destructive ? Color.red : BrandTheme.red).opacity(isEnabled ? 1.0 : 0.42))
+                        .brightness(configuration.isPressed && isEnabled ? -0.06 : 0)
+                )
+                .scaleEffect(configuration.isPressed && isEnabled ? 0.96 : 1.0)
+                .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+        }
     }
 }
 
@@ -142,29 +196,45 @@ struct TactileSecondaryButtonStyle: ButtonStyle {
     var tint: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(tint ?? .primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(minHeight: 30)
-            .background(
-                RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
-                    .fill(
-                        tint != nil
-                            ? tint!.opacity(configuration.isPressed ? 0.18 : 0.11)
-                            : Color(nsColor: .controlBackgroundColor).opacity(configuration.isPressed ? 0.55 : 0.95)
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
-                    .strokeBorder(
-                        tint != nil ? tint!.opacity(0.28) : BrandTheme.hairline,
-                        lineWidth: 1
-                    )
-            )
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+        StyledBody(configuration: configuration, tint: tint)
+    }
+
+    private struct StyledBody: View {
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
+        let configuration: Configuration
+        let tint: Color?
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(tint ?? .primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(minHeight: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
+                        .fill(
+                            tint != nil
+                                ? tint!.opacity(configuration.isPressed && isEnabled ? 0.22 : 0.13)
+                                : Color(nsColor: .controlBackgroundColor).opacity(
+                                    configuration.isPressed && isEnabled ? 0.65 : (colorScheme == .dark ? 0.95 : 1.0)
+                                )
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
+                        .strokeBorder(
+                            tint != nil
+                                ? tint!.opacity(0.32)
+                                : (colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.14)),
+                            lineWidth: 1
+                        )
+                )
+                .opacity(isEnabled ? 1.0 : 0.48)
+                .scaleEffect(configuration.isPressed && isEnabled ? 0.96 : 1.0)
+                .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+        }
     }
 }
 

@@ -3,10 +3,9 @@ Nizi POS Connector — system tray icon and menu (connect / dashboard / quit).
 """
 
 import logging
-import webbrowser
 import os
 from PyQt6.QtWidgets import QSystemTrayIcon, QMenu
-from PyQt6.QtGui import QIcon, QAction, QCursor
+from PyQt6.QtGui import QIcon, QAction
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
 from PIL import Image, ImageDraw
 import io

@@ -202,6 +202,20 @@ class Config:
         self.save()
 
     @property
+    def theme_mode(self) -> str:
+        """UI appearance preference: 'auto', 'light', or 'dark'."""
+        val = str(self._config.get("theme_mode") or "auto").strip().lower()
+        return val if val in ("auto", "light", "dark") else "auto"
+
+    def set_theme_mode(self, mode: str) -> None:
+        """Update and persist UI theme mode ('auto', 'light', or 'dark')."""
+        normalized = str(mode or "auto").strip().lower()
+        if normalized not in ("auto", "light", "dark"):
+            normalized = "auto"
+        self._config["theme_mode"] = normalized
+        self.save()
+
+    @property
     def is_windows(self) -> bool:
         return platform.system() == "Windows"
 

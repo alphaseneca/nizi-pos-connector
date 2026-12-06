@@ -4,6 +4,7 @@ import AppKit
 struct SettingsView: View {
     @ObservedObject var backend: BackendClient
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .auto
 
     @State private var copied = false
     @State private var newOrigin = ""
@@ -148,6 +149,36 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    // ── Appearance ────────────────────────────────────────
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("APPEARANCE")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .tracking(0.5)
+                            .padding(.leading, 2)
+
+                        GroupedSurfaceCard(padding: 14) {
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Theme")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                    Text("Switch between Auto, Light, or Dark appearance.")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Picker("Theme", selection: $appearanceMode) {
+                                    ForEach(AppearanceMode.allCases) { mode in
+                                        Text(mode.label).tag(mode)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.segmented)
+                                .frame(width: 185)
+                            }
+                        }
+                    }
+
                     // ── API Authentication ────────────────────────────────
                     VStack(alignment: .leading, spacing: 8) {
                         Text("API AUTHENTICATION")

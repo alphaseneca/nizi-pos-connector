@@ -39,6 +39,7 @@ class TestMaterialDesignStandards(unittest.TestCase):
             "notifications_off.svg",
             "folder_open.svg",
             "bedtime.svg",
+            "dark_mode.svg",
             "light_mode.svg",
             "delete_forever.svg",
             "qr_code_2.svg",
@@ -48,6 +49,9 @@ class TestMaterialDesignStandards(unittest.TestCase):
             "content_copy.svg",
             "power.svg",
             "power_off.svg",
+            "bolt.svg",
+            "power_settings_new.svg",
+            "logout.svg",
             "send.svg",
             "info.svg",
             "cancel.svg",
@@ -123,7 +127,8 @@ class TestMaterialDesignStandards(unittest.TestCase):
             for emoji in ["🔌", "🚀", "📱", "📺", "⚙", "🔑", "⚡", "💤", "☀️", "🔄", "🗑", "⏳", "✅", "📡", "🔔", "🔕", "📂", "📲"]:
                 self.assertNotIn(emoji, btn.text(), f"Emoji '{emoji}' found in button label '{btn.text()}'")
 
-        flyout.close()
+        flyout.dispose()
+        app.processEvents()
 
 
 if __name__ == "__main__":

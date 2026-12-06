@@ -137,8 +137,6 @@ def main():
 
     # Now that we have the device manager, wire quit handler properly.
     def on_quit():
-        from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
-        from PyQt6.QtCore import Qt
         from ui_components import ModernPromptDialog
 
         dlg = ModernPromptDialog(

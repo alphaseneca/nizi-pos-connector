@@ -57,6 +57,17 @@ def _linux_prefers_dark_theme() -> bool:
 
 
 def prefers_light_theme(*, palette_lightness: Optional[int] = None) -> bool:
+    try:
+        from config import config
+
+        mode = getattr(config, "theme_mode", "auto")
+        if mode == "light":
+            return True
+        if mode == "dark":
+            return False
+    except Exception:
+        pass
+
     sys_name = platform.system()
     if sys_name == "Windows":
         return _windows_prefers_light_theme()
@@ -112,17 +123,20 @@ def get_theme_tokens(is_light: bool) -> dict[str, str | int]:
             "card_bg_hover": "#F9F9FB",
             "input_bg": "#FFFFFF",
             "tertiary_bg": "#E5E5EA",
+            "segmented_track": "#E2E2E8",
             "segmented_thumb": "#FFFFFF",
-            "border": "#E5E5EA",
+            "tab_hover_bg": "rgba(0, 0, 0, 0.05)",
+            "border": "#D8D8DF",
             "border_hover": "#C7C7CC",
             "border_active": "#EF4444",
             "separator": "#E5E5EA",
             "text_primary": "#1C1C1E",
             "text_secondary": "#3A3A3C",
-            "text_muted": "#6E6E73",
+            "text_muted": "#5C5C62",
+            "text_disabled": "#9CA3AF",
             "selection_bg": "#FEF2F2",
             "selection_text": "#DC2626",
-            "placeholder": "#AEAEB2",
+            "placeholder": "#8E8E93",
             "secondary_bg": "#FFFFFF",
             "secondary_hover_bg": "#F5F5F7",
             "secondary_pressed_bg": "#EBEBF0",
@@ -130,7 +144,9 @@ def get_theme_tokens(is_light: bool) -> dict[str, str | int]:
             "accent": "#EF4444",
             "accent_bright": "#DC2626",
             "accent_pressed": "#B91C1C",
-            "accent_disabled": "#FCA5A5",
+            "accent_disabled": "#F5B5B5",
+            "accent_disabled_border": "#EFA0A0",
+            "accent_disabled_text": "#FFFFFF",
             "accent_glow": "rgba(239, 68, 68, 0.24)",
             "accent_tint_bg": "#FEF2F2",
             "accent_tint_border": "#FECACA",
@@ -169,17 +185,20 @@ def get_theme_tokens(is_light: bool) -> dict[str, str | int]:
             "card_bg_hover": "#3A3A3C",
             "input_bg": "#1C1C1E",
             "tertiary_bg": "#3A3A3C",
-            "segmented_thumb": "#48484A",
-            "border": "#38383A",
+            "segmented_track": "#1C1C1E",
+            "segmented_thumb": "#4E4E54",
+            "tab_hover_bg": "rgba(255, 255, 255, 0.06)",
+            "border": "#424246",
             "border_hover": "#48484A",
             "border_active": "#EF4444",
             "separator": "#38383A",
             "text_primary": "#F5F5F7",
             "text_secondary": "#D1D1D6",
-            "text_muted": "#98989D",
+            "text_muted": "#AEAEB4",
+            "text_disabled": "#73737A",
             "selection_bg": "#3B1A1B",
             "selection_text": "#FCA5A5",
-            "placeholder": "#636366",
+            "placeholder": "#7C7C82",
             "secondary_bg": "#3A3A3C",
             "secondary_hover_bg": "#48484A",
             "secondary_pressed_bg": "#2C2C2E",
@@ -187,7 +206,9 @@ def get_theme_tokens(is_light: bool) -> dict[str, str | int]:
             "accent": "#EF4444",
             "accent_bright": "#F87171",
             "accent_pressed": "#DC2626",
-            "accent_disabled": "#7F1D1D",
+            "accent_disabled": "#4A2426",
+            "accent_disabled_border": "#683235",
+            "accent_disabled_text": "#B88A8C",
             "accent_glow": "rgba(239, 68, 68, 0.26)",
             "accent_tint_bg": "#3B1A1B",
             "accent_tint_border": "#7F1D1D",
@@ -233,18 +254,26 @@ QScrollArea {{ background: transparent; border: none; }}
 QWidget#scrollContent {{ background-color: {c['window_bg']}; }}
 
 QLabel#headerTitle {{
-    font-size: 13pt;
+    font-size: 12pt;
     font-weight: 700;
     color: {c['text_primary']};
     letter-spacing: -0.2px;
     background: transparent;
 }}
+QLabel#headerSubtitle {{
+    font-family: {c['mono_family']};
+    font-size: 8pt;
+    color: {c['text_muted']};
+    background: transparent;
+}}
 QLabel#versionLabel {{
+    font-family: {c['mono_family']};
     font-size: 8pt;
     font-weight: 600;
     color: {c['text_muted']};
     background-color: {c['tertiary_bg']};
-    border-radius: 9px;
+    border: 1px solid {c['border']};
+    border-radius: 8px;
     padding: 2px 8px;
 }}
 QLabel#sectionHeader {{
@@ -280,8 +309,9 @@ QLabel#fieldLabel {{
     font-size: 8.5pt;
     color: {c['text_secondary']};
     font-weight: 600;
-    margin-top: 6px;
-    margin-bottom: 2px;
+    margin-top: 4px;
+    margin-bottom: 1px;
+    padding-left: 2px;
     background: transparent;
 }}
 QLabel#modeLabel {{
@@ -414,7 +444,8 @@ QPushButton#primaryBtn:hover, QPushButton#connectBtn:hover {{ background-color: 
 QPushButton#primaryBtn:pressed, QPushButton#connectBtn:pressed {{ background-color: {c['accent_pressed']}; }}
 QPushButton#primaryBtn:disabled, QPushButton#connectBtn:disabled {{
     background-color: {c['accent_disabled']};
-    color: rgba(255, 255, 255, 0.78);
+    border: 1px solid {c['accent_disabled_border']};
+    color: {c['accent_disabled_text']};
 }}
 
 QPushButton#secondaryBtn, QPushButton#disconnectBtn {{
@@ -435,8 +466,19 @@ QPushButton#secondaryBtn:pressed, QPushButton#disconnectBtn:pressed {{
     background-color: {c['secondary_pressed_bg']};
 }}
 QPushButton#secondaryBtn:disabled {{
-    color: {c['text_muted']};
+    color: {c['text_disabled']};
     background-color: {c['window_bg']};
+    border-color: {c['border']};
+}}
+QPushButton#themeToggleBtn {{
+    background-color: {c['tertiary_bg']};
+    border: 1px solid {c['border']};
+    border-radius: 8px;
+    padding: 0px;
+}}
+QPushButton#themeToggleBtn:hover {{
+    background-color: {c['secondary_hover_bg']};
+    border-color: {c['border_hover']};
 }}
 
 QPushButton#tonalBtn {{
@@ -668,7 +710,7 @@ def get_dialog_stylesheet(is_light: bool) -> str:
         QPushButton#actionBtn:disabled {{
             background-color: {c['window_bg']};
             border-color: {c['border']};
-            color: {c['text_muted']};
+            color: {c['text_disabled']};
         }}
 
         QPushButton#tonalActionBtn {{

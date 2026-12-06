@@ -297,7 +297,7 @@ def _terminate_posix_app_processes(
                 logger.info("Skipping updater process PID %s (%s)", pid, cmd)
                 continue
             if target_abs in cmd or any(t in os.path.basename(cmd.split()[0]) for t in search_terms):
-                os.kill(pid, signal.SIGKILL)
+                os.kill(pid, getattr(signal, "SIGKILL", 9))
         except ProcessLookupError:
             pass
         except Exception as e:

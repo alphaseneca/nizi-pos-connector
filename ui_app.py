@@ -22,10 +22,9 @@ from PyQt6.QtCore import (
     pyqtSignal,
     pyqtSlot,
 )
-from PyQt6.QtGui import QDesktopServices, QGuiApplication, QIcon, QPixmap
+from PyQt6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
-    QButtonGroup,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -36,7 +35,6 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QListView,
     QPushButton,
-    QRadioButton,
     QScrollArea,
     QSizePolicy,
     QSlider,
@@ -124,7 +122,7 @@ class TrayFlyout(QWidget):
         self.setMaximumWidth(450)
 
         screen_height = QGuiApplication.primaryScreen().availableGeometry().height()
-        self.setMaximumHeight(int(screen_height * 0.82))
+        self.setMaximumHeight(int(screen_height * 0.90))
 
         self.setWindowFlags(
             Qt.WindowType.Window
@@ -157,6 +155,7 @@ class TrayFlyout(QWidget):
             self.setWindowIcon(QIcon(icon_path))
 
         self._page_anim: QPropertyAnimation | None = None
+        self._disposed = False
         self._build_ui()
         self._is_visible = False
 
@@ -178,6 +177,66 @@ class TrayFlyout(QWidget):
         c = self.theme_tokens
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        # ── Pinned Header ────────────────────────────────────────────────
+        self.header_widget = QWidget()
+        header_outer = QVBoxLayout(self.header_widget)
+        header_outer.setContentsMargins(16, 12, 16, 8)
+        header_outer.setSpacing(0)
+
+        header_layout = QHBoxLayout()
+        header_layout.setSpacing(10)
+
+        app_badge = QLabel()
+        app_badge.setFixedSize(28, 28)
+        app_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        app_badge.setStyleSheet("background-color: transparent; border: none;")
+        ico_path = _resolve_asset_path("icon.ico")
+        if os.path.exists(ico_path):
+            pm = QIcon(ico_path).pixmap(QSize(56, 56))
+            if not pm.isNull():
+                pm = pm.scaled(
+                    56,
+                    56,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                pm.setDevicePixelRatio(2)
+                app_badge.setPixmap(pm)
+        header_layout.addWidget(app_badge, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        title_col = QVBoxLayout()
+        title_col.setContentsMargins(0, 0, 0, 0)
+        title_col.setSpacing(1)
+
+        title = QLabel("Nizi POS Connector")
+        title.setObjectName("headerTitle")
+        title_col.addWidget(title)
+
+        subtitle = QLabel(f"127.0.0.1:{self.web_port}")
+        subtitle.setObjectName("headerSubtitle")
+        title_col.addWidget(subtitle)
+
+        header_layout.addLayout(title_col)
+        header_layout.addStretch()
+
+        version_lbl = QLabel(f"v{APP_VERSION}")
+        version_lbl.setObjectName("versionLabel")
+        header_layout.addWidget(version_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self.btn_theme_toggle = QPushButton()
+        self.btn_theme_toggle.setObjectName("themeToggleBtn")
+        self.btn_theme_toggle.setFixedSize(28, 24)
+        self.btn_theme_toggle.setIconSize(QSize(14, 14))
+        self.btn_theme_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_theme_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_theme_toggle.clicked.connect(self._toggle_theme)
+        self._update_theme_toggle_icon()
+        header_layout.addWidget(self.btn_theme_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        header_outer.addLayout(header_layout)
+        main_layout.addWidget(self.header_widget)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -189,45 +248,15 @@ class TrayFlyout(QWidget):
         self.scroll_content = scroll_content
 
         root = QVBoxLayout(scroll_content)
-        root.setContentsMargins(16, 14, 16, 14)
-        root.setSpacing(12)
+        root.setContentsMargins(16, 4, 16, 10)
+        root.setSpacing(10)
 
         scroll.setWidget(scroll_content)
-        main_layout.addWidget(scroll)
-
-        # ── Header ───────────────────────────────────────────────────────
-        header_layout = QHBoxLayout()
-        header_layout.setSpacing(10)
-
-        app_badge = QLabel()
-        app_badge.setFixedSize(28, 28)
-        app_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        app_badge.setStyleSheet("background-color: transparent; border: none;")
-        ico_path = _resolve_asset_path("icon.ico")
-        if os.path.exists(ico_path):
-            pm = QPixmap(ico_path).scaled(
-                56,
-                56,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            pm.setDevicePixelRatio(2)
-            app_badge.setPixmap(pm)
-        header_layout.addWidget(app_badge)
-
-        title = QLabel("Nizi POS Connector")
-        title.setObjectName("headerTitle")
-        header_layout.addWidget(title)
-        header_layout.addStretch()
-
-        version_lbl = QLabel(f"v{APP_VERSION}")
-        version_lbl.setObjectName("versionLabel")
-        header_layout.addWidget(version_lbl)
-
-        root.addLayout(header_layout)
+        main_layout.addWidget(scroll, 1)
 
         # ── Connection Status Card ───────────────────────────────────────
         card = InsetGroupedCard(object_name="statusCard")
+        card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(14, 12, 14, 12)
         card_layout.setSpacing(10)
@@ -266,10 +295,11 @@ class TrayFlyout(QWidget):
         conn_top.addLayout(status_text_col, 1)
 
         self.btn_action = QPushButton("Connect Now")
-        self.btn_action.setIcon(_get_icon("power", "#ffffff"))
+        self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=15))
+        self.btn_action.setIconSize(QSize(15, 15))
         self.btn_action.setObjectName("connectBtn")
         self.btn_action.setFixedHeight(32)
-        self.btn_action.setMinimumWidth(116)
+        self.btn_action.setMinimumWidth(118)
         self.btn_action.clicked.connect(self._manual_connect)
         conn_top.addWidget(self.btn_action, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -290,6 +320,7 @@ class TrayFlyout(QWidget):
 
         self.btn_update_firmware = QPushButton("Open Update Page")
         self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
+        self.btn_update_firmware.setIconSize(QSize(14, 14))
         self.btn_update_firmware.setObjectName("warningBtn")
         self.btn_update_firmware.setFixedHeight(28)
         self.btn_update_firmware.clicked.connect(self._open_firmware_update_page)
@@ -314,19 +345,8 @@ class TrayFlyout(QWidget):
         self.mode_segmented = SwiftSegmentedControl(["Auto", "Manual"])
         self.mode_segmented.set_theme(self._light_theme)
         self.mode_segmented.setFixedWidth(156)
-        self.mode_container.addWidget(self.mode_segmented)
-
-        self.radio_auto = QRadioButton("Auto")
-        self.radio_manual = QRadioButton("Manual")
-        self.radio_auto.setChecked(True)
-        self.radio_auto.hide()
-        self.radio_manual.hide()
-
-        self.mode_group = QButtonGroup(self)
-        self.mode_group.addButton(self.radio_auto)
-        self.mode_group.addButton(self.radio_manual)
-        self.mode_group.buttonClicked.connect(self._on_mode_changed)
         self.mode_segmented.currentIndexChanged.connect(self._on_mode_segmented_changed)
+        self.mode_container.addWidget(self.mode_segmented)
 
         card_layout.addLayout(self.mode_container)
 
@@ -343,6 +363,7 @@ class TrayFlyout(QWidget):
 
         self.btn_rescan = QPushButton("Rescan")
         self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
+        self.btn_rescan.setIconSize(QSize(14, 14))
         self.btn_rescan.setObjectName("ghostBtn")
         self.btn_rescan.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_rescan.clicked.connect(self._rescan_ports)
@@ -358,6 +379,7 @@ class TrayFlyout(QWidget):
 
         # ── Control Panel ────────────────────────────────────────────────
         self.commands_container = QWidget()
+        self.commands_container.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         commands_layout = QVBoxLayout(self.commands_container)
         commands_layout.setContentsMargins(0, 0, 0, 0)
         commands_layout.setSpacing(10)
@@ -394,16 +416,21 @@ class TrayFlyout(QWidget):
         self._switch_page(0, animate=False)
 
         root.addWidget(self.commands_container)
+        root.addStretch(1)
 
-        # ── Footer Utility Bar ───────────────────────────────────────────
-        root.addStretch()
-        root.addWidget(make_hairline_divider())
+        # ── Pinned Footer Utility Bar ────────────────────────────────────
+        self.footer_widget = QWidget()
+        footer_outer = QVBoxLayout(self.footer_widget)
+        footer_outer.setContentsMargins(16, 0, 16, 10)
+        footer_outer.setSpacing(6)
+        footer_outer.addWidget(make_hairline_divider())
 
         footer_layout = QHBoxLayout()
-        footer_layout.setContentsMargins(0, 2, 0, 0)
+        footer_layout.setContentsMargins(0, 0, 0, 0)
 
         self.btn_settings = QPushButton("Settings")
         self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
+        self.btn_settings.setIconSize(QSize(14, 14))
         self.btn_settings.setObjectName("ghostBtn")
         self.btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_settings.clicked.connect(self._open_settings)
@@ -412,19 +439,20 @@ class TrayFlyout(QWidget):
         footer_layout.addStretch()
 
         self.btn_quit = QPushButton("Quit")
-        self.btn_quit.setIcon(_get_icon("power_off", str(c["text_muted"]), size=14))
+        self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
+        self.btn_quit.setIconSize(QSize(14, 14))
         self.btn_quit.setObjectName("ghostBtn")
         self.btn_quit.clicked.connect(self._quit_app)
         footer_layout.addWidget(self.btn_quit)
 
-        root.addLayout(footer_layout)
+        footer_outer.addLayout(footer_layout)
+        main_layout.addWidget(self.footer_widget)
 
         for btn in self.findChildren(QPushButton):
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        for radio in self.findChildren(QRadioButton):
-            radio.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            radio.setCursor(Qt.CursorShape.PointingHandCursor)
+            if not btn.icon().isNull() and btn not in (self.btn_settings, self.btn_quit, self.btn_rescan, self.btn_theme_toggle) and not btn.objectName().startswith("tab") and btn.parent() is not self.page_selector:
+                btn.setIconSize(QSize(15, 15))
 
         scroll_content.installEventFilter(self)
         card.installEventFilter(self)
@@ -496,8 +524,8 @@ class TrayFlyout(QWidget):
 
         card = InsetGroupedCard()
         cl = QVBoxLayout(card)
-        cl.setContentsMargins(14, 12, 14, 14)
-        cl.setSpacing(8)
+        cl.setContentsMargins(14, 10, 14, 12)
+        cl.setSpacing(6)
 
         cl.addWidget(self._make_field_label("Amount"))
         self.qr_amount = QLineEdit("Rs. 123.45")
@@ -510,7 +538,7 @@ class TrayFlyout(QWidget):
         cl.addWidget(self._make_field_label("QR Payload"))
         self.qr_payload = QTextEdit()
         self.qr_payload.setPlaceholderText("Paste QR payload data here...")
-        self.qr_payload.setMaximumHeight(68)
+        self.qr_payload.setMaximumHeight(54)
         cl.addWidget(self.qr_payload)
 
         cl.addSpacing(4)
@@ -538,8 +566,8 @@ class TrayFlyout(QWidget):
 
         card = InsetGroupedCard()
         cl = QVBoxLayout(card)
-        cl.setContentsMargins(14, 12, 14, 14)
-        cl.setSpacing(8)
+        cl.setContentsMargins(14, 10, 14, 12)
+        cl.setSpacing(6)
 
         cl.addWidget(self._make_field_label("Title"))
         self.text_title = QLineEdit("Main Title")
@@ -552,7 +580,7 @@ class TrayFlyout(QWidget):
         cl.addWidget(self._make_field_label("Message"))
         self.text_msg = QTextEdit()
         self.text_msg.setPlainText("Message body")
-        self.text_msg.setMaximumHeight(68)
+        self.text_msg.setMaximumHeight(54)
         cl.addWidget(self.text_msg)
 
         cl.addSpacing(4)
@@ -587,6 +615,7 @@ class TrayFlyout(QWidget):
 
         wall_title = QLabel("Wallpaper Image (Saves on Device)")
         wall_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
+        self._wall_title = wall_title
         wall_card_layout.addWidget(wall_title)
 
         self.wallpaper_file_path = None
@@ -596,28 +625,36 @@ class TrayFlyout(QWidget):
         self.wallpaper_slot.addItems(["IMG1 — Primary", "IMG2 — Secondary (for Cycle mode)"])
         wall_card_layout.addWidget(self.wallpaper_slot)
 
+        wall_picker_row = QHBoxLayout()
+        wall_picker_row.setContentsMargins(0, 2, 0, 2)
+        wall_picker_row.setSpacing(10)
+
+        self.wallpaper_preview = QLabel("No Image")
+        self.wallpaper_preview.setObjectName("imagePreview")
+        self.wallpaper_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.wallpaper_preview.setFixedSize(96, 76)
+        wall_picker_row.addWidget(self.wallpaper_preview)
+
+        wall_picker_col = QVBoxLayout()
+        wall_picker_col.setContentsMargins(0, 0, 0, 0)
+        wall_picker_col.setSpacing(6)
+        wall_picker_col.addStretch()
+
+        self.wallpaper_label = QLabel("No wallpaper selected")
+        self.wallpaper_label.setObjectName("instructionLabel")
+        self.wallpaper_label.setWordWrap(True)
+        wall_picker_col.addWidget(self.wallpaper_label)
+
         self.btn_select_wallpaper = QPushButton("Browse Wallpaper…")
         self.btn_select_wallpaper.setIcon(_get_icon("folder_open", str(c["text_primary"])))
         self.btn_select_wallpaper.setObjectName("secondaryBtn")
         self.btn_select_wallpaper.setFixedHeight(32)
         self.btn_select_wallpaper.clicked.connect(self._select_wallpaper)
-        wall_card_layout.addWidget(self.btn_select_wallpaper)
+        wall_picker_col.addWidget(self.btn_select_wallpaper)
+        wall_picker_col.addStretch()
 
-        self.wallpaper_preview = QLabel("No Wallpaper Selected")
-        self.wallpaper_preview.setObjectName("imagePreview")
-        self.wallpaper_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.wallpaper_preview.setFixedSize(160, 112)
-
-        preview_container_wall = QWidget()
-        preview_layout_wall = QHBoxLayout(preview_container_wall)
-        preview_layout_wall.setContentsMargins(0, 2, 0, 2)
-        preview_layout_wall.addWidget(self.wallpaper_preview, 0, Qt.AlignmentFlag.AlignCenter)
-        wall_card_layout.addWidget(preview_container_wall)
-
-        self.wallpaper_label = QLabel("No wallpaper selected")
-        self.wallpaper_label.setObjectName("instructionLabel")
-        self.wallpaper_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        wall_card_layout.addWidget(self.wallpaper_label)
+        wall_picker_row.addLayout(wall_picker_col, 1)
+        wall_card_layout.addLayout(wall_picker_row)
 
         wall_card_layout.addWidget(self._make_field_label("Screen Size"))
         self.wallpaper_size = SafeComboBox()
@@ -642,32 +679,41 @@ class TrayFlyout(QWidget):
 
         temp_title = QLabel("Temporary Image (Real-time Preview)")
         temp_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
+        self._temp_title = temp_title
         temp_card_layout.addWidget(temp_title)
 
         self.preview_file_path = None
+
+        temp_picker_row = QHBoxLayout()
+        temp_picker_row.setContentsMargins(0, 2, 0, 2)
+        temp_picker_row.setSpacing(10)
+
+        self.preview_image_preview = QLabel("No Image")
+        self.preview_image_preview.setObjectName("imagePreview")
+        self.preview_image_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_image_preview.setFixedSize(96, 76)
+        temp_picker_row.addWidget(self.preview_image_preview)
+
+        temp_picker_col = QVBoxLayout()
+        temp_picker_col.setContentsMargins(0, 0, 0, 0)
+        temp_picker_col.setSpacing(6)
+        temp_picker_col.addStretch()
+
+        self.preview_label = QLabel("No preview image selected")
+        self.preview_label.setObjectName("instructionLabel")
+        self.preview_label.setWordWrap(True)
+        temp_picker_col.addWidget(self.preview_label)
 
         self.btn_select_preview = QPushButton("Browse Preview Image…")
         self.btn_select_preview.setIcon(_get_icon("folder_open", str(c["text_primary"])))
         self.btn_select_preview.setObjectName("secondaryBtn")
         self.btn_select_preview.setFixedHeight(32)
         self.btn_select_preview.clicked.connect(self._select_preview_image)
-        temp_card_layout.addWidget(self.btn_select_preview)
+        temp_picker_col.addWidget(self.btn_select_preview)
+        temp_picker_col.addStretch()
 
-        self.preview_image_preview = QLabel("No Preview Selected")
-        self.preview_image_preview.setObjectName("imagePreview")
-        self.preview_image_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_image_preview.setFixedSize(160, 112)
-
-        preview_container_temp = QWidget()
-        preview_layout_temp = QHBoxLayout(preview_container_temp)
-        preview_layout_temp.setContentsMargins(0, 2, 0, 2)
-        preview_layout_temp.addWidget(self.preview_image_preview, 0, Qt.AlignmentFlag.AlignCenter)
-        temp_card_layout.addWidget(preview_container_temp)
-
-        self.preview_label = QLabel("No preview image selected")
-        self.preview_label.setObjectName("instructionLabel")
-        self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        temp_card_layout.addWidget(self.preview_label)
+        temp_picker_row.addLayout(temp_picker_col, 1)
+        temp_card_layout.addLayout(temp_picker_row)
 
         temp_card_layout.addWidget(self._make_field_label("Screen Size"))
         self.preview_size = SafeComboBox()
@@ -718,15 +764,29 @@ class TrayFlyout(QWidget):
         self.idle_fields_layout.addWidget(self.idle_img1_label)
         self.idle_fields_layout.addWidget(self.idle_img1)
 
-        self.idle_sleep_sec_label = self._make_field_label("Sleep Duration (seconds) [Min: 30]")
-        self.idle_sleep_sec = QLineEdit("30")
-        self.idle_fields_layout.addWidget(self.idle_sleep_sec_label)
-        self.idle_fields_layout.addWidget(self.idle_sleep_sec)
+        sleep_wake_row = QHBoxLayout()
+        sleep_wake_row.setContentsMargins(0, 0, 0, 0)
+        sleep_wake_row.setSpacing(8)
 
-        self.idle_wake_sec_label = self._make_field_label("Wake Duration (seconds)")
+        sleep_col = QVBoxLayout()
+        sleep_col.setContentsMargins(0, 0, 0, 0)
+        sleep_col.setSpacing(2)
+        self.idle_sleep_sec_label = self._make_field_label("Sleep (s) [Min: 30]")
+        self.idle_sleep_sec = QLineEdit("30")
+        sleep_col.addWidget(self.idle_sleep_sec_label)
+        sleep_col.addWidget(self.idle_sleep_sec)
+        sleep_wake_row.addLayout(sleep_col, 1)
+
+        wake_col = QVBoxLayout()
+        wake_col.setContentsMargins(0, 0, 0, 0)
+        wake_col.setSpacing(2)
+        self.idle_wake_sec_label = self._make_field_label("Wake (s)")
         self.idle_wake_sec = QLineEdit("120")
-        self.idle_fields_layout.addWidget(self.idle_wake_sec_label)
-        self.idle_fields_layout.addWidget(self.idle_wake_sec)
+        wake_col.addWidget(self.idle_wake_sec_label)
+        wake_col.addWidget(self.idle_wake_sec)
+        sleep_wake_row.addLayout(wake_col, 1)
+
+        self.idle_fields_layout.addLayout(sleep_wake_row)
 
         self.idle_img2_label = self._make_field_label("Image 2 Name")
         self.idle_img2 = SafeComboBox()
@@ -735,15 +795,29 @@ class TrayFlyout(QWidget):
         self.idle_fields_layout.addWidget(self.idle_img2_label)
         self.idle_fields_layout.addWidget(self.idle_img2)
 
-        self.idle_time1_sec_label = self._make_field_label("Image 1 Duration (seconds)")
-        self.idle_time1_sec = QLineEdit("60")
-        self.idle_fields_layout.addWidget(self.idle_time1_sec_label)
-        self.idle_fields_layout.addWidget(self.idle_time1_sec)
+        cycle_row = QHBoxLayout()
+        cycle_row.setContentsMargins(0, 0, 0, 0)
+        cycle_row.setSpacing(8)
 
-        self.idle_time2_sec_label = self._make_field_label("Image 2 Duration (seconds)")
+        t1_col = QVBoxLayout()
+        t1_col.setContentsMargins(0, 0, 0, 0)
+        t1_col.setSpacing(2)
+        self.idle_time1_sec_label = self._make_field_label("Image 1 (s)")
+        self.idle_time1_sec = QLineEdit("60")
+        t1_col.addWidget(self.idle_time1_sec_label)
+        t1_col.addWidget(self.idle_time1_sec)
+        cycle_row.addLayout(t1_col, 1)
+
+        t2_col = QVBoxLayout()
+        t2_col.setContentsMargins(0, 0, 0, 0)
+        t2_col.setSpacing(2)
+        self.idle_time2_sec_label = self._make_field_label("Image 2 (s)")
         self.idle_time2_sec = QLineEdit("60")
-        self.idle_fields_layout.addWidget(self.idle_time2_sec_label)
-        self.idle_fields_layout.addWidget(self.idle_time2_sec)
+        t2_col.addWidget(self.idle_time2_sec_label)
+        t2_col.addWidget(self.idle_time2_sec)
+        cycle_row.addLayout(t2_col, 1)
+
+        self.idle_fields_layout.addLayout(cycle_row)
 
         cl.addWidget(self.idle_fields_container)
 
@@ -1105,8 +1179,11 @@ class TrayFlyout(QWidget):
             anim.setStartValue(0.35)
             anim.setEndValue(1.0)
             anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.finished.connect(lambda w=target: w.setGraphicsEffect(None) if not getattr(self, "_disposed", False) else None)
             self._page_anim = anim
             anim.start()
+        else:
+            target.setGraphicsEffect(None)
 
         QApplication.processEvents()
         self._adjust_window_size()
@@ -1418,7 +1495,7 @@ class TrayFlyout(QWidget):
         return result
 
     def _query_device_settings(self):
-        if not self.device.connected:
+        if getattr(self, "_disposed", False) or not self.device.connected:
             return
         settings = {}
 
@@ -1454,10 +1531,16 @@ class TrayFlyout(QWidget):
         if res_pin_changed.get("success") and res_pin_changed.get("response"):
             settings["ble_pin_changed"] = res_pin_changed["response"] == "TRUE"
 
-        self.device_settings_loaded.emit(settings)
+        if not getattr(self, "_disposed", False):
+            try:
+                self.device_settings_loaded.emit(settings)
+            except RuntimeError:
+                pass
 
     @pyqtSlot(dict)
     def _on_device_settings_loaded(self, settings):
+        if getattr(self, "_disposed", False):
+            return
         if "volume" in settings:
             vol = settings["volume"]
             self.volume_slider.blockSignals(True)
@@ -1514,14 +1597,18 @@ class TrayFlyout(QWidget):
         c = self.theme_tokens
         if ble_on:
             self.btn_ble_on.setObjectName("primaryBtn")
-            self.btn_ble_on.setIcon(_get_icon("bluetooth", "#ffffff"))
+            self.btn_ble_on.setIcon(_get_icon("bluetooth", "#ffffff", size=15))
+            self.btn_ble_on.setIconSize(QSize(15, 15))
             self.btn_ble_off.setObjectName("secondaryBtn")
-            self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", str(c["text_primary"])))
+            self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", str(c["text_primary"]), size=15))
+            self.btn_ble_off.setIconSize(QSize(15, 15))
         else:
             self.btn_ble_on.setObjectName("secondaryBtn")
-            self.btn_ble_on.setIcon(_get_icon("bluetooth", str(c["text_primary"])))
+            self.btn_ble_on.setIcon(_get_icon("bluetooth", str(c["text_primary"]), size=15))
+            self.btn_ble_on.setIconSize(QSize(15, 15))
             self.btn_ble_off.setObjectName("primaryBtn")
-            self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", "#ffffff"))
+            self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", "#ffffff", size=15))
+            self.btn_ble_off.setIconSize(QSize(15, 15))
         self.btn_ble_on.style().unpolish(self.btn_ble_on)
         self.btn_ble_on.style().polish(self.btn_ble_on)
         self.btn_ble_off.style().unpolish(self.btn_ble_off)
@@ -1542,10 +1629,16 @@ class TrayFlyout(QWidget):
 
     def _fetch_languages(self):
         langs = get_languages()
-        self.languages_loaded.emit(langs)
+        if not getattr(self, "_disposed", False):
+            try:
+                self.languages_loaded.emit(langs)
+            except RuntimeError:
+                pass
 
     @pyqtSlot(list)
     def _on_languages_loaded(self, langs: list[str]):
+        if getattr(self, "_disposed", False):
+            return
         self.language_dropdown.clear()
         if langs:
             self.language_dropdown.addItems(langs)
@@ -1589,17 +1682,65 @@ class TrayFlyout(QWidget):
             self.port_dropdown.addItem(label, p["port"])
 
     def _on_mode_segmented_changed(self, index: int):
-        btn = self.radio_auto if index == 0 else self.radio_manual
-        btn.setChecked(True)
-        self._on_mode_changed(btn)
-
-    def _on_mode_changed(self, button):
-        is_auto = button == self.radio_auto
-        if hasattr(self, "mode_segmented"):
-            self.mode_segmented.blockSignals(True)
-            self.mode_segmented.setCurrentIndex(0 if is_auto else 1, animate=True)
-            self.mode_segmented.blockSignals(False)
+        is_auto = index == 0
         self.device.enable_auto_connect(is_auto)
+        self._on_status_updated(self.device.connected, self.device.port or "")
+
+    def _update_theme_toggle_icon(self):
+        c = self.theme_tokens
+        if self._light_theme:
+            self.btn_theme_toggle.setIcon(_get_icon("dark_mode", str(c["text_secondary"]), size=14))
+            self.btn_theme_toggle.setToolTip("Switch to Dark Theme")
+        else:
+            self.btn_theme_toggle.setIcon(_get_icon("light_mode", str(c["warning_text"]), size=14))
+            self.btn_theme_toggle.setToolTip("Switch to Light Theme")
+
+    def _toggle_theme(self):
+        from config import config
+
+        next_mode = "dark" if self._light_theme else "light"
+        config.set_theme_mode(next_mode)
+        self.apply_theme()
+
+    def apply_theme(self):
+        """Re-apply light/dark stylesheet and re-tint all icons cleanly at runtime."""
+        _base = Path(__file__).resolve().parent
+        _arrow = (_base / "assets" / "dropdown_arrow.svg").as_posix()
+        app = QApplication.instance()
+        palette_lightness = app.palette().window().color().lightness() if app is not None else None
+        self._light_theme = prefers_light_theme(palette_lightness=palette_lightness)
+        self.theme_tokens = get_theme_tokens(self._light_theme)
+        c = self.theme_tokens
+
+        self.setStyleSheet(get_flyout_stylesheet(self._light_theme, _arrow))
+        self.mode_segmented.set_theme(self._light_theme)
+        self.page_selector.set_theme(self._light_theme)
+        self._update_theme_toggle_icon()
+
+        self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
+        self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
+        self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
+        self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
+        self.btn_select_wallpaper.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
+        self.btn_select_preview.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
+        self.btn_open_log.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
+        self.btn_refresh_log.setIcon(_get_icon("refresh", str(c["text_primary"]), size=15))
+        self.btn_idle.setIcon(_get_icon("bedtime", str(c["text_secondary"]), size=15))
+        self.btn_wake.setIcon(_get_icon("light_mode", str(c["text_secondary"]), size=15))
+        self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["warning_text"]), size=15))
+        self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["success_text"]), size=15))
+        self.btn_restart.setIcon(_get_icon("restart_alt", str(c["warning_text"]), size=15))
+        self.btn_format.setIcon(_get_icon("delete_forever", str(c["danger_text"]), size=15))
+        self.btn_update_language.setIcon(_get_icon("download", str(c["text_primary"]), size=15))
+        self.btn_buzzer_on.setIcon(_get_icon("notifications", str(c["text_primary"]), size=15))
+        self.btn_buzzer_off.setIcon(_get_icon("notifications_off", str(c["text_primary"]), size=15))
+        self.btn_ble_change_pin.setIcon(_get_icon("key", str(c["text_primary"]), size=15))
+        self.btn_ble_reset_pin.setIcon(_get_icon("lock_reset", str(c["text_primary"]), size=15))
+        self._update_ble_buttons_style(getattr(self, "_ble_is_on", False))
+        if hasattr(self, "_wall_title"):
+            self._wall_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
+        if hasattr(self, "_temp_title"):
+            self._temp_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
         self._on_status_updated(self.device.connected, self.device.port or "")
 
     def _apply_device_screen_profile(self):
@@ -1673,7 +1814,8 @@ class TrayFlyout(QWidget):
                 self.btn_update_firmware.setVisible(False)
 
             self.btn_action.setText("Disconnect")
-            self.btn_action.setIcon(_get_icon("power_off", str(c["text_primary"])))
+            self.btn_action.setIcon(_get_icon("power_settings_new", str(c["text_primary"]), size=15))
+            self.btn_action.setIconSize(QSize(15, 15))
             self.btn_action.setObjectName("disconnectBtn")
             self.btn_action.setStyleSheet("")
             self.btn_action.style().unpolish(self.btn_action)
@@ -1703,7 +1845,8 @@ class TrayFlyout(QWidget):
             self.update_available_label.setVisible(False)
             self.btn_update_firmware.setVisible(False)
             self.btn_action.setText("Connect Now")
-            self.btn_action.setIcon(_get_icon("power", "#ffffff"))
+            self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=15))
+            self.btn_action.setIconSize(QSize(15, 15))
             self.btn_action.setObjectName("connectBtn")
             self.btn_action.setStyleSheet("")
             self.btn_action.style().unpolish(self.btn_action)
@@ -1712,7 +1855,7 @@ class TrayFlyout(QWidget):
 
             self.commands_container.setVisible(False)
 
-            is_manual = self.radio_manual.isChecked()
+            is_manual = self.mode_segmented.currentIndex() == 1
             self.port_selection_container.setVisible(is_manual)
             self.instruction_label.setVisible(not is_manual)
             QTimer.singleShot(10, self._clear_all_focus)
@@ -1724,12 +1867,16 @@ class TrayFlyout(QWidget):
         QTimer.singleShot(20, self._adjust_window_size)
 
     def _adjust_window_size(self):
+        if getattr(self, "_disposed", False):
+            return
         if hasattr(self, "scroll_content") and self.scroll_content.layout():
             self.scroll_content.layout().activate()
         self.scroll_content.adjustSize()
-        req_height = self.scroll_content.sizeHint().height() + 4
+        header_h = self.header_widget.sizeHint().height() if hasattr(self, "header_widget") else 0
+        footer_h = self.footer_widget.sizeHint().height() if hasattr(self, "footer_widget") else 0
+        req_height = header_h + self.scroll_content.sizeHint().height() + footer_h + 4
         screen = QGuiApplication.primaryScreen()
-        max_height = int(screen.availableGeometry().height() * 0.82) if screen else 800
+        max_height = int(screen.availableGeometry().height() * 0.90) if screen else 800
         target_height = min(req_height, max_height)
         self.resize(self.width(), target_height)
 
@@ -1740,7 +1887,8 @@ class TrayFlyout(QWidget):
             selected_port = self.port_dropdown.currentData()
             self.btn_action.setEnabled(False)
             self.btn_action.setText("Connecting…")
-            self.btn_action.setIcon(_get_icon("hourglass_top", "#ffffff"))
+            self.btn_action.setIcon(_get_icon("hourglass_top", "#ffffff", size=15))
+            self.btn_action.setIconSize(QSize(15, 15))
 
             def _do():
                 res = self.device.connect(port=selected_port)
@@ -1787,6 +1935,8 @@ class TrayFlyout(QWidget):
         QTimer.singleShot(400, self._check_ble_pin_warning)
 
     def _check_ble_pin_warning(self):
+        if getattr(self, "_disposed", False):
+            return
         if not self.device.connected:
             return
         if not getattr(self, "_ble_is_on", False):
@@ -1864,6 +2014,19 @@ class TrayFlyout(QWidget):
         event.ignore()
         self.hide()
 
+    def dispose(self):
+        """Cleanly release timers, callbacks, and Qt resources on programmatic teardown."""
+        self._disposed = True
+        if self._page_anim is not None:
+            self._page_anim.stop()
+        if hasattr(self, "device") and self.device is not None:
+            try:
+                self.device.set_status_callback(None)
+            except Exception:
+                pass
+        self.hide()
+        self.deleteLater()
+
     @pyqtSlot()
     def _toggle_internal(self):
         if self._is_visible:
@@ -1894,6 +2057,8 @@ class TrayFlyout(QWidget):
             )
 
     def _clear_all_focus(self):
+        if getattr(self, "_disposed", False):
+            return
         fw = QApplication.focusWidget()
         if fw and fw is not self:
             fw.clearFocus()

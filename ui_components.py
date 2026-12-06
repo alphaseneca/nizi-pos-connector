@@ -15,7 +15,6 @@ from PyQt6.QtCore import (
 from PyQt6.QtGui import (
     QColor,
     QFont,
-    QFontMetrics,
     QGuiApplication,
     QIcon,
     QPainter,
@@ -23,7 +22,6 @@ from PyQt6.QtGui import (
     QPixmap,
 )
 from PyQt6.QtWidgets import (
-    QButtonGroup,
     QDialog,
     QFrame,
     QGridLayout,
@@ -33,7 +31,6 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QProgressDialog,
     QPushButton,
-    QRadioButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -62,7 +59,7 @@ def _resolve_asset_path(filename: str) -> str:
 
 
 def tint_icon(asset_rel_path: str, color_hex: Optional[str] = None, size: int = 16) -> QIcon:
-    """Render a vector SVG icon crisply at 2x HiDPI and tint it cleanly in monochrome."""
+    """Render a vector SVG icon crisply across DPI scales in normal and disabled modes."""
     path = _resolve_asset_path(asset_rel_path)
     if path.lower().endswith(".svg") and Path(path).is_file():
         try:
@@ -70,20 +67,29 @@ def tint_icon(asset_rel_path: str, color_hex: Optional[str] = None, size: int = 
 
             renderer = QSvgRenderer(path)
             if renderer.isValid():
-                scale = 2
-                px_size = size * scale
-                pixmap = QPixmap(px_size, px_size)
-                pixmap.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(pixmap)
-                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-                renderer.render(painter, QRectF(0, 0, px_size, px_size))
-                if color_hex:
-                    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-                    painter.fillRect(pixmap.rect(), QColor(color_hex))
-                painter.end()
-                pixmap.setDevicePixelRatio(scale)
-                return QIcon(pixmap)
+                icon = QIcon()
+                normal_color = QColor(color_hex) if color_hex else None
+                disabled_color = QColor(color_hex) if color_hex else QColor("#9ca3af")
+                disabled_color.setAlphaF(0.42)
+                for scale in (1.0, 1.25, 1.5, 2.0, 3.0):
+                    px_size = max(1, round(size * scale))
+                    for mode, fill_col in (
+                        (QIcon.Mode.Normal, normal_color),
+                        (QIcon.Mode.Disabled, disabled_color),
+                    ):
+                        pixmap = QPixmap(px_size, px_size)
+                        pixmap.fill(Qt.GlobalColor.transparent)
+                        painter = QPainter(pixmap)
+                        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                        renderer.render(painter, QRectF(0, 0, px_size, px_size))
+                        if fill_col is not None:
+                            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+                            painter.fillRect(pixmap.rect(), fill_col)
+                        painter.end()
+                        pixmap.setDevicePixelRatio(scale)
+                        icon.addPixmap(pixmap, mode)
+                return icon
         except Exception:
             pass
 
@@ -249,21 +255,23 @@ class SwiftSegmentedControl(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(c["tertiary_bg"]))
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 14) if self._is_light else QColor(255, 255, 255, 12), 1.0)
+        )
+        painter.setBrush(QColor(c.get("segmented_track", c["tertiary_bg"])))
         painter.drawRoundedRect(rect, 8.0, 8.0)
 
         n = len(self._items)
-        pad = 2.5
+        pad = 3.0
         seg_w = (self.width() - 2 * pad) / n
         thumb_x = pad + self._thumb_pos * seg_w
         thumb_rect = QRectF(thumb_x, pad, seg_w, self.height() - 2 * pad)
 
         # Subtle thumb elevation
         if self._is_light:
-            painter.setPen(QPen(QColor(0, 0, 0, 16), 1.0))
+            painter.setPen(QPen(QColor(0, 0, 0, 14), 1.0))
         else:
-            painter.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
+            painter.setPen(QPen(QColor(255, 255, 255, 14), 1.0))
         painter.setBrush(QColor(c["segmented_thumb"]))
         painter.drawRoundedRect(thumb_rect, 6.0, 6.0)
 
@@ -387,9 +395,10 @@ class SwiftTabBar(QWidget):
                 )
             else:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background: transparent; color: {c['text_muted']}; border: none; "
-                    f"border-radius: 7px; font-size: 8.5pt; font-weight: 500; padding: 0px 8px; }} "
-                    f"QPushButton:hover {{ color: {c['text_primary']}; background-color: rgba(128,128,128,0.10); }}"
+                    f"QPushButton {{ background: transparent; color: {c['text_muted']}; "
+                    f"border: 1px solid transparent; border-radius: 7px; font-size: 8.5pt; "
+                    f"font-weight: 500; padding: 0px 8px; }} "
+                    f"QPushButton:hover {{ color: {c['text_primary']}; background-color: {c['tab_hover_bg']}; }}"
                 )
 
 
@@ -758,7 +767,7 @@ class CustomApiKeyDialog(QDialog):
         root.addSpacing(4)
         root.addLayout(btn_row)
 
-        self.setStyleSheet(_get_settings_dialog_stylesheet(is_light))
+        self.setStyleSheet(get_dialog_stylesheet(is_light))
         self.adjustSize()
         self.setFixedSize(self.size())
 
@@ -783,16 +792,12 @@ class CustomApiKeyDialog(QDialog):
         return self._custom_key
 
 
-def _get_settings_dialog_stylesheet(is_light: bool) -> str:
-    """Delegates to the centralized, unified Apple HIG dialog stylesheet."""
-    return get_dialog_stylesheet(is_light)
-
-
 class SettingsDialog(QDialog):
     """
     Apple System Settings-inspired dialog with inset grouped sections:
-    1. API Authentication (primary 256-bit credential + custom merchant key row).
-    2. Web Access & CORS Policy (animated segmented control + origins list).
+    1. Appearance (Auto / Light / Dark live theme switcher).
+    2. API Authentication (primary 256-bit credential + custom merchant key row).
+    3. Web Access & CORS Policy (animated segmented control + origins list).
     """
 
     def __init__(self, parent=None):
@@ -818,11 +823,31 @@ class SettingsDialog(QDialog):
         root.setContentsMargins(24, 22, 24, 24)
         root.setSpacing(14)
 
-        headline = QLabel("Settings")
-        headline.setStyleSheet(
+        self.headline = QLabel("Settings")
+        self.headline.setStyleSheet(
             f"color:{colors['text_primary']}; font-size: 14pt; font-weight: 700; letter-spacing: -0.25px;"
         )
-        root.addWidget(headline)
+        root.addWidget(self.headline)
+
+        # ── 0. APPEARANCE SECTION ──
+        theme_card = InsetGroupedCard()
+        theme_layout = QHBoxLayout(theme_card)
+        theme_layout.setContentsMargins(14, 10, 14, 10)
+        theme_layout.setSpacing(10)
+
+        self._theme_lbl = QLabel("Appearance")
+        self._theme_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
+        theme_layout.addWidget(self._theme_lbl)
+        theme_layout.addStretch()
+
+        self.theme_segmented = SwiftSegmentedControl(["Auto", "Light", "Dark"])
+        self.theme_segmented.set_theme(self._is_light)
+        self.theme_segmented.setFixedWidth(210)
+        mode_map = {"auto": 0, "light": 1, "dark": 2}
+        self.theme_segmented.setCurrentIndex(mode_map.get(getattr(self.config, "theme_mode", "auto"), 0), animate=False)
+        self.theme_segmented.currentIndexChanged.connect(self._on_theme_segmented_changed)
+        theme_layout.addWidget(self.theme_segmented)
+        root.addWidget(theme_card)
 
         # ── 1. API AUTHENTICATION SECTION ──
         root.addWidget(make_section_header("API Authentication"))
@@ -852,6 +877,7 @@ class SettingsDialog(QDialog):
         self.btn_copy_key.setFixedHeight(34)
         self.btn_copy_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=15))
+        self.btn_copy_key.setIconSize(QSize(15, 15))
         self.btn_copy_key.clicked.connect(self._copy_key)
         key_primary_row.addWidget(self.btn_copy_key, 1)
 
@@ -860,6 +886,7 @@ class SettingsDialog(QDialog):
         self.btn_regenerate_key.setFixedHeight(34)
         self.btn_regenerate_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=15))
+        self.btn_regenerate_key.setIconSize(QSize(15, 15))
         self.btn_regenerate_key.clicked.connect(self._regenerate_key)
         key_primary_row.addWidget(self.btn_regenerate_key, 1)
 
@@ -887,6 +914,7 @@ class SettingsDialog(QDialog):
         self.btn_set_custom_key = QPushButton("Set Custom Key...")
         self.btn_set_custom_key.setObjectName("subtleActionBtn")
         self.btn_set_custom_key.setIcon(tint_icon("icons/key.svg", colors["text_secondary"], size=14))
+        self.btn_set_custom_key.setIconSize(QSize(14, 14))
         self.btn_set_custom_key.setToolTip("Configure a custom secret key for third-party integrations")
         self.btn_set_custom_key.setFixedHeight(30)
         self.btn_set_custom_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -896,6 +924,7 @@ class SettingsDialog(QDialog):
         self.btn_revert_auto_key = QPushButton("Revert to Auto Key")
         self.btn_revert_auto_key.setObjectName("subtleActionBtn")
         self.btn_revert_auto_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=14))
+        self.btn_revert_auto_key.setIconSize(QSize(14, 14))
         self.btn_revert_auto_key.setFixedHeight(30)
         self.btn_revert_auto_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_revert_auto_key.clicked.connect(self._revert_to_auto_key)
@@ -926,24 +955,8 @@ class SettingsDialog(QDialog):
         policy_row.addWidget(self.cors_segmented)
         cors_layout.addLayout(policy_row)
 
-        # Keep synchronized QRadioButton attributes hidden for seamless compatibility
-        self.radio_allowlist = QRadioButton("Restricted Allowlist (Recommended)")
-        self.radio_allow_all = QRadioButton("Allow All Origins (Custom Applications / Local Dev)")
-        self.radio_allowlist.hide()
-        self.radio_allow_all.hide()
-        self.cors_group = QButtonGroup(self)
-        self.cors_group.addButton(self.radio_allowlist)
-        self.cors_group.addButton(self.radio_allow_all)
-
         current_mode = self.config.cors_mode
-        if current_mode == "allow_all":
-            self.radio_allow_all.setChecked(True)
-            self.cors_segmented.setCurrentIndex(1, animate=False)
-        else:
-            self.radio_allowlist.setChecked(True)
-            self.cors_segmented.setCurrentIndex(0, animate=False)
-
-        self.radio_allowlist.toggled.connect(self._on_cors_mode_changed)
+        self.cors_segmented.setCurrentIndex(1 if current_mode == "allow_all" else 0, animate=False)
         self.cors_segmented.currentIndexChanged.connect(self._on_cors_segmented_changed)
 
         cors_layout.addWidget(make_hairline_divider())
@@ -973,8 +986,8 @@ class SettingsDialog(QDialog):
         cors_layout.addWidget(self.cors_error_lbl)
 
         self.origins_list = QListWidget()
-        self.origins_list.setMinimumHeight(132)
-        self.origins_list.setMaximumHeight(165)
+        self.origins_list.setMinimumHeight(104)
+        self.origins_list.setMaximumHeight(130)
         for origin in self.config.cors_allowed_origins:
             self.origins_list.addItem(origin)
         cors_layout.addWidget(self.origins_list)
@@ -993,7 +1006,7 @@ class SettingsDialog(QDialog):
 
         root.addWidget(cors_card)
 
-        self._on_cors_mode_changed(self.radio_allowlist.isChecked())
+        self._on_cors_mode_changed(self.cors_segmented.currentIndex() == 0)
 
         # Bottom action bar
         btn_row = QHBoxLayout()
@@ -1018,15 +1031,34 @@ class SettingsDialog(QDialog):
         root.addSpacing(4)
         root.addLayout(btn_row)
 
-        self.setStyleSheet(_get_settings_dialog_stylesheet(self._is_light))
+        self.setStyleSheet(get_dialog_stylesheet(self._is_light))
         self._update_key_badge()
         self.adjustSize()
 
+    def _on_theme_segmented_changed(self, idx: int):
+        mode = ["auto", "light", "dark"][max(0, min(2, idx))]
+        if hasattr(self.config, "set_theme_mode"):
+            self.config.set_theme_mode(mode)
+        self._is_light = prefers_light_theme()
+        colors = get_theme_tokens(self._is_light)
+        self.setStyleSheet(get_dialog_stylesheet(self._is_light))
+        self.headline.setStyleSheet(
+            f"color:{colors['text_primary']}; font-size: 14pt; font-weight: 700; letter-spacing: -0.25px;"
+        )
+        self._theme_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
+        self.theme_segmented.set_theme(self._is_light)
+        self.cors_segmented.set_theme(self._is_light)
+        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=15))
+        self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=15))
+        self.btn_set_custom_key.setIcon(tint_icon("icons/key.svg", colors["text_secondary"], size=14))
+        self.btn_revert_auto_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=14))
+        self._update_key_badge()
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "apply_theme"):
+            parent.apply_theme()
+
     def _on_cors_segmented_changed(self, idx: int):
-        if idx == 0:
-            self.radio_allowlist.setChecked(True)
-        else:
-            self.radio_allow_all.setChecked(True)
+        self._on_cors_mode_changed(idx == 0)
 
     def _update_key_badge(self):
         colors = get_theme_tokens(self._is_light)
@@ -1132,7 +1164,7 @@ class SettingsDialog(QDialog):
             QTimer.singleShot(2000, lambda: self.btn_copy_key.setText("Copy Key"))
 
     def _persist_cors_from_ui(self):
-        mode = "allow_all" if self.radio_allow_all.isChecked() else "allowlist"
+        mode = "allow_all" if self.cors_segmented.currentIndex() == 1 else "allowlist"
         origins = [self.origins_list.item(i).text() for i in range(self.origins_list.count())]
         self.config.set_cors_settings(mode, origins)
 

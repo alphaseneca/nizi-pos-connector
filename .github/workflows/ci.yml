@@ -23,7 +23,7 @@ jobs:
             name: Linux (Ubuntu)
           - os: windows-latest
             name: Windows
-          - os: macos-14
+          - os: macos-latest
             name: macOS
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.name }}
