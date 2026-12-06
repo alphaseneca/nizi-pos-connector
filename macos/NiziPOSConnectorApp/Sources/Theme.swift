@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreImage
 
 enum BrandTheme {
     static let red = Color(red: 239.0 / 255.0, green: 68.0 / 255.0, blue: 68.0 / 255.0)       // #EF4444
@@ -11,28 +12,86 @@ enum BrandTheme {
     static let controlCorner: CGFloat = 8
     static let hairline = Color(nsColor: .separatorColor).opacity(0.6)
     static let spring = Animation.spring(response: 0.28, dampingFraction: 0.82)
+
+    private static let ciContext = CIContext(options: nil)
+
+    /// Loads the existing Nizi brand logo from bundled resources (`icon.icns` / `assets/icon.ico`).
+    static let brandLogo: NSImage = {
+        var candidates: [URL] = []
+        if let icns = Bundle.main.url(forResource: "icon", withExtension: "icns") {
+            candidates.append(icns)
+        }
+        let resourcesDir = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+        candidates.append(resourcesDir.appendingPathComponent("assets/icon.ico"))
+        candidates.append(resourcesDir.appendingPathComponent("icon.icns"))
+
+        if let execDir = Bundle.main.executableURL?.deletingLastPathComponent() {
+            var dir = execDir
+            for _ in 0..<6 {
+                candidates.append(dir.appendingPathComponent("assets/icon.ico"))
+                candidates.append(dir.appendingPathComponent("assets/icon.icns"))
+                dir.deleteLastPathComponent()
+            }
+        }
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        candidates.append(cwd.appendingPathComponent("assets/icon.ico"))
+
+        for url in candidates where FileManager.default.fileExists(atPath: url.path) {
+            if let img = NSImage(contentsOf: url) {
+                return img
+            }
+        }
+        return NSApp.applicationIconImage ?? NSImage(size: NSSize(width: 64, height: 64))
+    }()
+
+    /// Returns a menu-bar-sized Nizi logo matching Windows/Linux tray behavior (color when connected, monochrome when disconnected).
+    static func menuBarLogo(connected: Bool, size: CGFloat = 18) -> NSImage {
+        let targetSize = NSSize(width: size, height: size)
+        let source = brandLogo
+        if connected {
+            let img = NSImage(size: targetSize)
+            img.lockFocus()
+            NSGraphicsContext.current?.imageInterpolation = .high
+            source.draw(in: NSRect(origin: .zero, size: targetSize), from: .zero, operation: .sourceOver, fraction: 1.0)
+            img.unlockFocus()
+            img.isTemplate = false
+            return img
+        }
+
+        // Disconnected state: desaturate the existing logo cleanly just like tray_app.py.
+        guard let tiff = source.tiffRepresentation,
+              let ciInput = CIImage(data: tiff),
+              let filter = CIFilter(name: "CIColorControls") else {
+            let img = NSImage(size: targetSize)
+            img.lockFocus()
+            source.draw(in: NSRect(origin: .zero, size: targetSize), from: .zero, operation: .sourceOver, fraction: 0.55)
+            img.unlockFocus()
+            img.isTemplate = false
+            return img
+        }
+        filter.setValue(ciInput, forKey: kCIInputImageKey)
+        filter.setValue(0.0, forKey: kCIInputSaturationKey)
+        if let output = filter.outputImage,
+           let cgImage = ciContext.createCGImage(output, from: ciInput.extent) {
+            let gray = NSImage(cgImage: cgImage, size: targetSize)
+            gray.isTemplate = false
+            return gray
+        }
+        let fallback = NSImage(size: targetSize)
+        fallback.isTemplate = false
+        return fallback
+    }
 }
 
 struct BrandLogoBadge: View {
     var size: CGFloat = 28
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [BrandTheme.red, BrandTheme.redDark],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: size, height: size)
-            Text("n")
-                .font(.system(size: size * 0.62, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-                .offset(y: -0.5)
-        }
-        .shadow(color: BrandTheme.red.opacity(0.24), radius: 4, y: 1)
+        Image(nsImage: BrandTheme.brandLogo)
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(contentMode: .fit)
+            .frame(width: size, height: size)
     }
 }
 

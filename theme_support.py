@@ -687,7 +687,7 @@ def get_dialog_stylesheet(is_light: bool) -> str:
             color: {c['text_secondary']};
             border: 1px solid {c['border']};
             border-radius: 8px;
-            padding: 0px 12px;
+            padding: 0px 14px;
             font-size: 9pt;
             font-weight: 500;
         }}

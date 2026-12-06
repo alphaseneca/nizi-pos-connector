@@ -86,7 +86,8 @@ class TrayApp(QObject):
 
     def _update_icon(self):
         """Update the tray icon image to reflect connection state."""
-        icon_path = os.path.join("assets", "icon.ico")
+        from ui_components import _resolve_asset_path
+        icon_path = _resolve_asset_path("icon.ico")
         
         if os.path.exists(icon_path):
             try:

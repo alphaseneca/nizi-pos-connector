@@ -53,8 +53,7 @@ struct NiziPOSConnectorApp: App {
                 }
             }
         } label: {
-            Image(systemName: appDelegate.backend.connected ? "qrcode.viewfinder" : "display")
-                .symbolRenderingMode(.hierarchical)
+            Image(nsImage: BrandTheme.menuBarLogo(connected: appDelegate.backend.connected))
         }
         .menuBarExtraStyle(.window)
 

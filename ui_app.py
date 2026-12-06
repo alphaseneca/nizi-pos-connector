@@ -202,12 +202,15 @@ class TrayFlyout(QWidget):
         app_badge = QLabel()
         app_badge.setFixedSize(28, 28)
         app_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        app_badge.setStyleSheet(
-            f"background-color: {c['card_bg']}; border: 1px solid {c['border']}; border-radius: 7px;"
-        )
+        app_badge.setStyleSheet("background-color: transparent; border: none;")
         ico_path = _resolve_asset_path("icon.ico")
         if os.path.exists(ico_path):
-            pm = QIcon(ico_path).pixmap(QSize(36, 36))
+            pm = QPixmap(ico_path).scaled(
+                56,
+                56,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
             pm.setDevicePixelRatio(2)
             app_badge.setPixmap(pm)
         header_layout.addWidget(app_badge)
