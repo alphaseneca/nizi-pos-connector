@@ -853,7 +853,7 @@ class SettingsDialog(QDialog):
         self.btn_copy_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=15))
         self.btn_copy_key.clicked.connect(self._copy_key)
-        key_primary_row.addWidget(self.btn_copy_key, 2)
+        key_primary_row.addWidget(self.btn_copy_key, 1)
 
         self.btn_regenerate_key = QPushButton("Regenerate Key")
         self.btn_regenerate_key.setObjectName("actionBtn")
@@ -948,37 +948,48 @@ class SettingsDialog(QDialog):
 
         cors_layout.addWidget(make_hairline_divider())
 
+        add_origin_row = QHBoxLayout()
+        add_origin_row.setSpacing(8)
+        self.new_origin_input = QLineEdit()
+        self.new_origin_input.setPlaceholderText("https://pos.example.com")
+        self.new_origin_input.setFixedHeight(34)
+        self.new_origin_input.textChanged.connect(lambda _: self.cors_error_lbl.hide())
+        self.new_origin_input.returnPressed.connect(self._add_origin)
+        add_origin_row.addWidget(self.new_origin_input, 1)
+
+        self.btn_add_origin = QPushButton("Add")
+        self.btn_add_origin.setObjectName("tonalActionBtn")
+        self.btn_add_origin.setFixedHeight(34)
+        self.btn_add_origin.setMinimumWidth(74)
+        self.btn_add_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_add_origin.clicked.connect(self._add_origin)
+        add_origin_row.addWidget(self.btn_add_origin)
+        cors_layout.addLayout(add_origin_row)
+
+        self.cors_error_lbl = QLabel("")
+        self.cors_error_lbl.setStyleSheet(f"color: {colors['danger_text']}; font-size: 8.5pt; font-weight: 600;")
+        self.cors_error_lbl.setWordWrap(True)
+        self.cors_error_lbl.hide()
+        cors_layout.addWidget(self.cors_error_lbl)
+
         self.origins_list = QListWidget()
-        self.origins_list.setMinimumHeight(136)
+        self.origins_list.setMinimumHeight(132)
         self.origins_list.setMaximumHeight(165)
         for origin in self.config.cors_allowed_origins:
             self.origins_list.addItem(origin)
         cors_layout.addWidget(self.origins_list)
 
-        add_origin_row = QHBoxLayout()
-        add_origin_row.setSpacing(8)
-        self.new_origin_input = QLineEdit()
-        self.new_origin_input.setPlaceholderText("https://your-custom-pos.com")
-        self.new_origin_input.setFixedHeight(34)
-        self.new_origin_input.returnPressed.connect(self._add_origin)
-        add_origin_row.addWidget(self.new_origin_input, 1)
-
-        self.btn_add_origin = QPushButton("Add")
-        self.btn_add_origin.setObjectName("actionBtn")
-        self.btn_add_origin.setFixedHeight(34)
-        self.btn_add_origin.setMinimumWidth(68)
-        self.btn_add_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_add_origin.clicked.connect(self._add_origin)
-        add_origin_row.addWidget(self.btn_add_origin)
-
+        remove_row = QHBoxLayout()
+        remove_row.setSpacing(8)
+        remove_row.addStretch()
         self.btn_remove_origin = QPushButton("Remove Selected")
         self.btn_remove_origin.setObjectName("actionBtn")
-        self.btn_remove_origin.setFixedHeight(34)
-        self.btn_remove_origin.setMinimumWidth(124)
+        self.btn_remove_origin.setFixedHeight(32)
+        self.btn_remove_origin.setMinimumWidth(132)
         self.btn_remove_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_remove_origin.clicked.connect(self._remove_origin)
-        add_origin_row.addWidget(self.btn_remove_origin)
-        cors_layout.addLayout(add_origin_row)
+        remove_row.addWidget(self.btn_remove_origin)
+        cors_layout.addLayout(remove_row)
 
         root.addWidget(cors_card)
 
@@ -1120,19 +1131,69 @@ class SettingsDialog(QDialog):
             self.btn_copy_key.setText("Copied!")
             QTimer.singleShot(2000, lambda: self.btn_copy_key.setText("Copy Key"))
 
+    def _persist_cors_from_ui(self):
+        mode = "allow_all" if self.radio_allow_all.isChecked() else "allowlist"
+        origins = [self.origins_list.item(i).text() for i in range(self.origins_list.count())]
+        self.config.set_cors_settings(mode, origins)
+
     def _add_origin(self):
+        from urllib.parse import urlparse
+
         new_org = self.new_origin_input.text().strip().rstrip("/")
         if not new_org:
+            self.cors_error_lbl.setText("Enter a site origin, e.g. https://pos.example.com")
+            self.cors_error_lbl.show()
+            return
+        parsed = urlparse(new_org)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            self.cors_error_lbl.setText("Origin must start with http:// or https:// and include a valid host.")
+            self.cors_error_lbl.show()
             return
         for i in range(self.origins_list.count()):
             if self.origins_list.item(i).text() == new_org:
+                self.cors_error_lbl.setText("Origin already in allowlist.")
+                self.cors_error_lbl.show()
                 return
+
+        self.cors_error_lbl.hide()
+        prompt = ModernPromptDialog(
+            parent=self,
+            title="Add Origin",
+            headline_text="Add Origin",
+            info_text=f"Allow requests from {new_org} and save changes?",
+            yes_text="Add",
+            no_text="Cancel",
+        )
+        prompt.exec()
+        if not prompt.is_accepted:
+            return
+
         self.origins_list.addItem(new_org)
         self.new_origin_input.clear()
+        self._persist_cors_from_ui()
 
     def _remove_origin(self):
-        for item in self.origins_list.selectedItems():
+        selected = self.origins_list.selectedItems()
+        if not selected:
+            return
+        labels = ", ".join(item.text() for item in selected[:3])
+        if len(selected) > 3:
+            labels += f" (+{len(selected) - 3} more)"
+        prompt = ModernPromptDialog(
+            parent=self,
+            title="Remove Origin",
+            headline_text="Remove Origin",
+            info_text=f"Remove {labels} from allowed origins?",
+            yes_text="Remove",
+            no_text="Cancel",
+        )
+        prompt.exec()
+        if not prompt.is_accepted:
+            return
+
+        for item in selected:
             self.origins_list.takeItem(self.origins_list.row(item))
+        self._persist_cors_from_ui()
 
     def _save_and_close(self):
         prompt = ModernPromptDialog(
@@ -1147,7 +1208,5 @@ class SettingsDialog(QDialog):
         if not prompt.is_accepted:
             return
 
-        mode = "allow_all" if self.radio_allow_all.isChecked() else "allowlist"
-        origins = [self.origins_list.item(i).text() for i in range(self.origins_list.count())]
-        self.config.set_cors_settings(mode, origins)
+        self._persist_cors_from_ui()
         self.accept()

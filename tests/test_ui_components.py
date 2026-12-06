@@ -184,17 +184,41 @@ class TestSettingsDialog(unittest.TestCase):
 
         dlg = SettingsDialog()
 
-        # Test adding origin
+        # Test adding origin rejected on prompt
         initial_count = dlg.origins_list.count()
         dlg.new_origin_input.setText("https://test-portal.example.com")
-        dlg._add_origin()
-        self.assertEqual(dlg.origins_list.count(), initial_count + 1)
-        self.assertEqual(dlg.new_origin_input.text(), "")
+        with patch("ui_components.ModernPromptDialog.exec"), \
+             patch("ui_components.ModernPromptDialog.is_accepted", new_callable=lambda: False), \
+             patch.object(dlg.config, "set_cors_settings") as mock_set:
+            dlg._add_origin()
+            self.assertEqual(dlg.origins_list.count(), initial_count)
+            mock_set.assert_not_called()
 
-        # Test removing selected origin
+        # Test adding origin accepted on prompt (adds and persists immediately)
+        with patch("ui_components.ModernPromptDialog.exec"), \
+             patch("ui_components.ModernPromptDialog.is_accepted", new_callable=lambda: True), \
+             patch.object(dlg.config, "set_cors_settings") as mock_set:
+            dlg._add_origin()
+            self.assertEqual(dlg.origins_list.count(), initial_count + 1)
+            self.assertEqual(dlg.new_origin_input.text(), "")
+            mock_set.assert_called_once()
+
+        # Test removing selected origin rejected on prompt
         dlg.origins_list.setCurrentRow(dlg.origins_list.count() - 1)
-        dlg._remove_origin()
-        self.assertEqual(dlg.origins_list.count(), initial_count)
+        with patch("ui_components.ModernPromptDialog.exec"), \
+             patch("ui_components.ModernPromptDialog.is_accepted", new_callable=lambda: False), \
+             patch.object(dlg.config, "set_cors_settings") as mock_set:
+            dlg._remove_origin()
+            self.assertEqual(dlg.origins_list.count(), initial_count + 1)
+            mock_set.assert_not_called()
+
+        # Test removing selected origin accepted on prompt (removes and persists immediately)
+        with patch("ui_components.ModernPromptDialog.exec"), \
+             patch("ui_components.ModernPromptDialog.is_accepted", new_callable=lambda: True), \
+             patch.object(dlg.config, "set_cors_settings") as mock_set:
+            dlg._remove_origin()
+            self.assertEqual(dlg.origins_list.count(), initial_count)
+            mock_set.assert_called_once()
 
         # Test copy key
         clipboard = QGuiApplication.clipboard()

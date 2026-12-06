@@ -8,24 +8,29 @@ struct SettingsView: View {
     @State private var copied = false
     @State private var newOrigin = ""
     @State private var originError: String? = nil
+    @State private var originSavedNotice: String? = nil
     @State private var saveError: String? = nil
     @State private var isSaving = false
     @State private var localCorsMode: String = "allowlist"
     @State private var localOrigins: [String] = []
     @State private var hasEditedPolicy = false
 
+    @State private var pendingAddOrigin: String? = nil
+    @State private var pendingRemoveOrigin: String? = nil
+    @State private var showSaveConfirm = false
+
     @State private var showCustomKeySheet = false
     @State private var showRegenerateAlert = false
     @State private var showRevertAlert = false
 
-    private func addOrigin() {
-        var cleaned = newOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func validateOriginCandidate(_ raw: String) -> String? {
+        var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while cleaned.hasSuffix("/") {
             cleaned.removeLast()
         }
         guard !cleaned.isEmpty else {
             originError = "Enter a site origin, e.g. https://pos.example.com"
-            return
+            return nil
         }
         guard let parsed = URL(string: cleaned),
               let scheme = parsed.scheme?.lowercased(),
@@ -33,49 +38,85 @@ struct SettingsView: View {
               let host = parsed.host,
               !host.isEmpty else {
             originError = "Origin must start with http:// or https:// and include a valid host."
-            return
+            return nil
         }
         guard !localOrigins.contains(cleaned) else {
             originError = "Origin already in allowlist."
-            return
+            return nil
         }
         originError = nil
+        return cleaned
+    }
+
+    private func requestAddOrigin() {
+        guard let valid = validateOriginCandidate(newOrigin) else { return }
+        pendingAddOrigin = valid
+    }
+
+    private func confirmAddOrigin() {
+        guard let origin = pendingAddOrigin else { return }
+        pendingAddOrigin = nil
         withAnimation(BrandTheme.spring) {
-            localOrigins.append(cleaned)
+            if !localOrigins.contains(origin) {
+                localOrigins.append(origin)
+            }
             newOrigin = ""
             hasEditedPolicy = true
         }
+        persistCorsPolicy(closeOnSuccess: false, notice: "Added and saved \(origin)")
     }
 
-    private func removeOrigin(_ origin: String) {
+    private func requestRemoveOrigin(_ origin: String) {
+        pendingRemoveOrigin = origin
+    }
+
+    private func confirmRemoveOrigin() {
+        guard let origin = pendingRemoveOrigin else { return }
+        pendingRemoveOrigin = nil
         withAnimation(BrandTheme.spring) {
             localOrigins.removeAll { $0 == origin }
             hasEditedPolicy = true
         }
+        persistCorsPolicy(closeOnSuccess: false, notice: "Removed and saved")
     }
 
-    private func saveSettings() {
-        // Also capture any valid typed origin waiting in the text box if the user pressed Save directly
+    private func requestSaveSettings() {
         let pending = newOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
         if localCorsMode == "allowlist" && !pending.isEmpty {
-            addOrigin()
-            if originError != nil {
-                return
-            }
+            guard let valid = validateOriginCandidate(pending) else { return }
+            pendingAddOrigin = valid
+            return
         }
+        showSaveConfirm = true
+    }
+
+    private func persistCorsPolicy(closeOnSuccess: Bool, notice: String? = nil) {
         saveError = nil
         isSaving = true
+        let modeToSave = localCorsMode
+        let originsToSave = localOrigins
         Task {
             do {
                 let res = try await backend.call("set_cors_settings", params: [
-                    "mode": localCorsMode,
-                    "origins": localOrigins,
+                    "mode": modeToSave,
+                    "origins": originsToSave,
                 ])
                 await MainActor.run {
-                    backend.corsMode = res["cors_mode"] as? String ?? localCorsMode
-                    backend.corsAllowedOrigins = res["cors_allowed_origins"] as? [String] ?? localOrigins
+                    backend.corsMode = res["cors_mode"] as? String ?? modeToSave
+                    backend.corsAllowedOrigins = res["cors_allowed_origins"] as? [String] ?? originsToSave
                     isSaving = false
-                    dismiss()
+                    if let notice {
+                        withAnimation(BrandTheme.spring) { originSavedNotice = notice }
+                        Task {
+                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                            await MainActor.run {
+                                withAnimation(BrandTheme.spring) { originSavedNotice = nil }
+                            }
+                        }
+                    }
+                    if closeOnSuccess {
+                        dismiss()
+                    }
                 }
             } catch {
                 await MainActor.run {
@@ -237,13 +278,13 @@ struct SettingsView: View {
                                     HStack(spacing: 8) {
                                         TextField("https://pos.example.com", text: $newOrigin)
                                             .textFieldStyle(.roundedBorder)
-                                            .onSubmit { addOrigin() }
+                                            .onSubmit { requestAddOrigin() }
                                             .onChange(of: newOrigin) { _, _ in
                                                 if originError != nil { originError = nil }
                                             }
 
                                         Button {
-                                            addOrigin()
+                                            requestAddOrigin()
                                         } label: {
                                             Label("Add", systemImage: "plus")
                                         }
@@ -255,9 +296,13 @@ struct SettingsView: View {
                                         Text(originError)
                                             .font(.system(size: 11, weight: .medium))
                                             .foregroundStyle(BrandTheme.red)
+                                    } else if let originSavedNotice {
+                                        Text(originSavedNotice)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(BrandTheme.green)
                                     }
 
-                                    // Clean aligned list with direct per-row delete button
+                                    // Clean aligned list with direct per-row delete prompt
                                     ScrollView {
                                         if localOrigins.isEmpty {
                                             Text("No allowed origins configured")
@@ -278,7 +323,7 @@ struct SettingsView: View {
                                                             .frame(maxWidth: .infinity, alignment: .leading)
 
                                                         Button {
-                                                            removeOrigin(origin)
+                                                            requestRemoveOrigin(origin)
                                                         } label: {
                                                             Image(systemName: "minus.circle.fill")
                                                                 .font(.system(size: 13))
@@ -321,7 +366,7 @@ struct SettingsView: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(TactileSecondaryButtonStyle())
                 Button {
-                    saveSettings()
+                    requestSaveSettings()
                 } label: {
                     if isSaving {
                         ProgressView().controlSize(.small)
@@ -335,7 +380,7 @@ struct SettingsView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
         }
-        .frame(width: 520, height: 610)
+        .frame(width: 520, height: 620)
         .tint(BrandTheme.red)
         .onAppear {
             localCorsMode = backend.corsMode
@@ -351,6 +396,30 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showCustomKeySheet) {
             CustomApiKeySheet(backend: backend)
+        }
+        .alert("Add Origin", isPresented: Binding(
+            get: { pendingAddOrigin != nil },
+            set: { if !$0 { pendingAddOrigin = nil } }
+        )) {
+            Button("Cancel", role: .cancel) { pendingAddOrigin = nil }
+            Button("Add") { confirmAddOrigin() }
+        } message: {
+            Text("Allow requests from \(pendingAddOrigin ?? "") and save changes?")
+        }
+        .alert("Remove Origin", isPresented: Binding(
+            get: { pendingRemoveOrigin != nil },
+            set: { if !$0 { pendingRemoveOrigin = nil } }
+        )) {
+            Button("Cancel", role: .cancel) { pendingRemoveOrigin = nil }
+            Button("Remove", role: .destructive) { confirmRemoveOrigin() }
+        } message: {
+            Text("Remove \(pendingRemoveOrigin ?? "") from allowed origins?")
+        }
+        .alert("Save Origin Policy", isPresented: $showSaveConfirm) {
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { persistCorsPolicy(closeOnSuccess: true) }
+        } message: {
+            Text("Update allowed CORS origins?")
         }
         .alert("Regenerate API Key", isPresented: $showRegenerateAlert) {
             Button("Cancel", role: .cancel) {}
