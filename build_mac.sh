@@ -84,13 +84,14 @@ done
 
 # Stamp built version into bundled Resources/config.json without mutating repo config.json
 "$PYTHON_BIN" - <<PY
-import json
+import json, os
 from pathlib import Path
 cfg_path = Path("$APP_BUNDLE_PATH/Contents/Resources/config.json")
 meta = json.loads(cfg_path.read_text(encoding="utf-8"))
-meta["version"] = "$APP_VERSION"
+meta["version"] = os.environ.get("NIZI_CONFIG_VERSION") or "$APP_VERSION"
 cfg_path.write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 PY
+codesign --force --deep --sign - "$APP_BUNDLE_PATH" >/dev/null 2>&1 || true
 echo "✅ Successfully built: $APP_BUNDLE_PATH"
 
 # --- 5. Prepare Package Staging Directory ---
@@ -102,8 +103,8 @@ rm -rf "$PKG_ROOT" "$PKG_SCRIPTS"
 mkdir -p "$PKG_ROOT/Applications"
 mkdir -p "$PKG_SCRIPTS"
 
-# Copy the .app bundle to /Applications staging dir
-cp -R "$APP_BUNDLE_PATH" "$PKG_ROOT/Applications/"
+# Preserve macOS .app bundle symlinks and metadata cleanly via ditto
+ditto "$APP_BUNDLE_PATH" "$PKG_ROOT/Applications/${APP_NAME}.app"
 
 # --- 6. Create postinstall Script for Auto-Start & Immediate Run ---
 echo "Generating postinstall script..."
@@ -153,8 +154,12 @@ USER_ID=$(id -u "$CURRENT_USER")
 
 echo "Current logged-in user: $CURRENT_USER (UID: $USER_ID)"
 
-# 4. Load agent and launch application immediately in user's GUI session
+# 4. Grant active user ownership for frictionless OTA updates and launch GUI agent
 if [ "$CURRENT_USER" != "loginwindow" ] && [ -n "$CURRENT_USER" ]; then
+    if [ -d "/Applications/NiziPOSConnector.app" ]; then
+        chown -R "$CURRENT_USER:admin" "/Applications/NiziPOSConnector.app" 2>/dev/null || \
+            chown -R "$CURRENT_USER" "/Applications/NiziPOSConnector.app" || true
+    fi
     # Unload existing launch agent first to avoid duplicate load errors
     echo "Unloading existing LaunchAgent (if any) as $CURRENT_USER..."
     launchctl bootout "gui/$USER_ID" "$PLIST_PATH" >/dev/null 2>&1 || \

@@ -123,6 +123,8 @@ class TestInstallUninstallIntegrity(unittest.TestCase):
         self.assertIn("com.yarsatech.niziposconnector.plist", content)
         self.assertIn("launchctl load", content)
         self.assertIn("pkgbuild", content)
+        self.assertIn("ditto", content)
+        self.assertIn("chown -R", content)
 
     def test_build_linux_specification(self):
         """build_linux.sh must support deb, rpm, and tar.zst packages with desktop entry."""

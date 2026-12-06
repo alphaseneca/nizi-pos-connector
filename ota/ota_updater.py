@@ -2,7 +2,9 @@ import argparse
 from typing import Optional
 import logging
 import os
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -93,14 +95,136 @@ def _resolve_main_exe_path(base_dir: str) -> Optional[str]:
     return None
 
 
-def _restart_app(exe_path: str, target_dir: str):
+def _restart_app(exe_path: str, target_dir: str, console_user: Optional[str] = None):
     """Restart the application across platforms."""
     if sys.platform.startswith("darwin"):
         app_idx = exe_path.find(".app")
-        if app_idx != -1:
-            subprocess.Popen(["open", exe_path[:app_idx + 4]])
+        bundle_path = exe_path[:app_idx + 4] if app_idx != -1 else target_dir
+        if console_user and console_user != "loginwindow" and os.geteuid() == 0:
+            subprocess.Popen(["sudo", "-u", console_user, "open", "-n", bundle_path])
             return
+        subprocess.Popen(["open", "-n", bundle_path])
+        return
     subprocess.Popen([exe_path], cwd=target_dir)
+
+
+def _get_console_user() -> Optional[str]:
+    """Return active macOS GUI username, if any."""
+    if not sys.platform.startswith("darwin"):
+        return None
+    try:
+        res = subprocess.run(["stat", "-f", "%Su", "/dev/console"], capture_output=True, text=True)
+        user = (res.stdout or "").strip()
+        if res.returncode == 0 and user and user != "loginwindow":
+            return user
+    except Exception:
+        pass
+    return None
+
+
+def _is_macos_bundle_writable(target_dir: str) -> bool:
+    """Return True if target .app and its Contents directory are writable."""
+    if not os.access(target_dir, os.W_OK):
+        return False
+    contents = os.path.join(target_dir, "Contents")
+    if os.path.isdir(contents) and not os.access(contents, os.W_OK):
+        return False
+    return True
+
+
+def _relaunch_elevated_macos(argv: list[str]) -> int:
+    """Prompt macOS administrator privileges via osascript and re-run updater."""
+    quoted_cmd = " ".join(shlex.quote(arg) for arg in argv)
+    # Escape backslashes and double quotes for AppleScript string literal
+    applescript_cmd = quoted_cmd.replace("\\", "\\\\").replace('"', '\\"')
+    res = subprocess.run(
+        ["osascript", "-e", f'do shell script "{applescript_cmd}" with administrator privileges'],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        err = (res.stderr or "").strip() or "Administrator authorization failed or was cancelled."
+        logger.error("macOS elevated OTA launch failed: %s", err)
+    return res.returncode
+
+
+def _terminate_posix_app_processes(
+    target_dir: str,
+    main_exe_name: str,
+    updater_exe_name: str,
+) -> None:
+    """Terminate running target app / backend processes without killing this updater or parent."""
+    my_pid = os.getpid()
+    parent_pid = os.getppid()
+    search_terms = [main_exe_name]
+    if sys.platform.startswith("darwin"):
+        search_terms.append("nizi-pos-backend")
+
+    candidate_pids: set[int] = set()
+    for term in search_terms:
+        try:
+            res = subprocess.run(["pgrep", "-f", term], capture_output=True, text=True)
+            if res.returncode == 0:
+                for tok in res.stdout.splitlines():
+                    tok = tok.strip()
+                    if tok.isdigit():
+                        candidate_pids.add(int(tok))
+        except Exception:
+            pass
+
+    if not candidate_pids:
+        return
+
+    updater_lower = updater_exe_name.lower()
+    target_abs = os.path.abspath(target_dir)
+    for pid in sorted(candidate_pids):
+        if pid in (my_pid, parent_pid):
+            continue
+        try:
+            ps_res = subprocess.run(
+                ["ps", "-p", str(pid), "-o", "command="],
+                capture_output=True,
+                text=True,
+            )
+            cmd = (ps_res.stdout or "").strip()
+            if not cmd:
+                continue
+            cmd_lower = cmd.lower()
+            if updater_lower and updater_lower in cmd_lower:
+                logger.info("Skipping updater process PID %s (%s)", pid, cmd)
+                continue
+            if target_abs in cmd or any(t in os.path.basename(cmd.split()[0]) for t in search_terms):
+                os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except Exception as e:
+            logger.warning("Failed to terminate PID %s: %s", pid, e)
+
+
+def _finalize_macos_bundle(target_dir: str, console_user: Optional[str] = None) -> None:
+    """Strip quarantine, ensure user ownership if elevated, and re-sign bundle seal."""
+    try:
+        subprocess.run(["xattr", "-cr", target_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+    if console_user and os.geteuid() == 0:
+        try:
+            subprocess.run(
+                ["chown", "-R", f"{console_user}:admin", target_dir],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            pass
+    codesign = shutil.which("codesign")
+    if codesign:
+        res = subprocess.run(
+            [codesign, "--force", "--deep", "--sign", "-", target_dir],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0:
+            logger.warning("Ad-hoc codesign returned %s: %s", res.returncode, res.stderr.strip())
 
 
 def _move_with_retry(src: str, dst: str, *, retries: int = 25, delay_s: float = 0.2):
@@ -235,6 +359,7 @@ def main():
     )
     parser.add_argument("--log-file", required=False, help="Updater log file path")
     parser.add_argument("--new-version", required=False, help="New version of the application")
+    parser.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     _configure_logger(args.log_file)
@@ -242,6 +367,37 @@ def main():
     target_dir = os.path.abspath(args.target_dir)
     update_zip = os.path.abspath(args.update_zip)
     main_exe_arg = args.main_exe
+    updater_exe_name = os.path.basename(sys.executable)
+    updater_exe_name_lower = updater_exe_name.lower()
+    is_mac_bundle = _is_macos_app_bundle(target_dir)
+
+    if not os.path.isdir(target_dir):
+        _show_error_box(f"Updater cannot find target folder:\n{target_dir}")
+        return 2
+    if not os.path.exists(update_zip):
+        _show_error_box(f"Updater cannot find update zip:\n{update_zip}")
+        return 2
+
+    if is_mac_bundle and not args.elevated and not _is_macos_bundle_writable(target_dir):
+        logger.info("Target bundle requires administrator privileges; requesting elevation...")
+        elevated_argv = [
+            sys.executable,
+            "--target-dir",
+            target_dir,
+            "--update-zip",
+            update_zip,
+            "--elevated",
+        ]
+        if main_exe_arg:
+            elevated_argv.extend(["--main-exe", main_exe_arg])
+        if args.log_file:
+            elevated_argv.extend(["--log-file", args.log_file])
+        if args.new_version:
+            elevated_argv.extend(["--new-version", args.new_version])
+        rc = _relaunch_elevated_macos(elevated_argv)
+        if rc != 0:
+            _show_error_box("Administrator permission is required to update Nizi POS Connector.")
+        return rc
 
     # Forcibly terminate any running instances of the main app to release file locks
     logger.info(f"Terminating any running instances of {MAIN_EXE_BASENAME}...")
@@ -258,25 +414,19 @@ def main():
             logger.warning(f"Failed to run taskkill: {e}")
     else:
         try:
-            name_stripped = MAIN_EXE_BASENAME.replace(".exe", "")
-            subprocess.run(["pkill", "-9", "-f", name_stripped], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _terminate_posix_app_processes(
+                target_dir,
+                MAIN_EXE_BASENAME.replace(".exe", ""),
+                updater_exe_name,
+            )
             time.sleep(0.5)
         except Exception as e:
-            logger.warning(f"Failed to run pkill: {e}")
+            logger.warning(f"Failed to terminate app processes: {e}")
 
     # If the log file is inside the target folder, we must avoid moving it during
     # backup on Windows (moving/renaming a file that's open causes WinError 32).
     log_file_abs = os.path.abspath(args.log_file) if args.log_file else None
-
-    updater_exe_name = os.path.basename(sys.executable)
-    updater_exe_name_lower = updater_exe_name.lower()
-
-    if not os.path.isdir(target_dir):
-        _show_error_box(f"Updater cannot find target folder:\n{target_dir}")
-        return 2
-    if not os.path.exists(update_zip):
-        _show_error_box(f"Updater cannot find update zip:\n{update_zip}")
-        return 2
+    console_user = _get_console_user() if is_mac_bundle else None
 
     backup_dir = None
     staging_dir = None
@@ -297,7 +447,6 @@ def main():
         if not new_main_exe or not os.path.exists(new_main_exe):
             raise RuntimeError(f"Update ZIP does not contain {MAIN_EXE_BASENAME}.")
 
-        is_mac_bundle = _is_macos_app_bundle(target_dir)
         main_exe_path = (
             os.path.abspath(main_exe_arg)
             if main_exe_arg
@@ -305,9 +454,13 @@ def main():
         )
 
         # Backup everything except the updater itself.
-        ts = int(time.time())
-        backup_dir = os.path.join(os.path.dirname(target_dir), f"{INSTALL_BACKUP_DIR_PREFIX}{ts}")
-        os.makedirs(backup_dir, exist_ok=False)
+        # On macOS, stage backups in system temp so parent directory (/Applications) need not be writable.
+        if is_mac_bundle:
+            backup_dir = tempfile.mkdtemp(prefix=INSTALL_BACKUP_DIR_PREFIX)
+        else:
+            ts = int(time.time())
+            backup_dir = os.path.join(os.path.dirname(target_dir), f"{INSTALL_BACKUP_DIR_PREFIX}{ts}")
+            os.makedirs(backup_dir, exist_ok=False)
 
         logger.info(f"Backing up old install to: {backup_dir}")
         for entry in os.listdir(target_dir):
@@ -338,6 +491,8 @@ def main():
             if not os.path.exists(new_updater) and os.path.exists(old_updater):
                 os.makedirs(os.path.dirname(new_updater), exist_ok=True)
                 shutil.copy2(old_updater, new_updater)
+                os.chmod(new_updater, 0o755)
+            _finalize_macos_bundle(target_dir, console_user=console_user)
 
         if not os.path.exists(main_exe_path):
             raise RuntimeError(
@@ -357,7 +512,7 @@ def main():
 
         # Restart new version.
         logger.info("Restarting updated app...")
-        _restart_app(main_exe_path, target_dir)
+        _restart_app(main_exe_path, target_dir, console_user=console_user)
         return 0
     except Exception as e:
         logger.exception("OTA update failed")
@@ -380,9 +535,11 @@ def main():
                     _move_with_retry(src, dst)
 
                 # Try to launch the current (restored) version.
+                if is_mac_bundle:
+                    _finalize_macos_bundle(target_dir, console_user=console_user)
                 restored_main = _resolve_main_exe_path(target_dir) or os.path.join(target_dir, MAIN_EXE_BASENAME)
                 if os.path.exists(restored_main):
-                    _restart_app(restored_main, target_dir)
+                    _restart_app(restored_main, target_dir, console_user=console_user)
             except Exception:
                 pass
             finally:

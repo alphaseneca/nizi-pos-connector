@@ -351,9 +351,17 @@ class UpdateManager:
                 return False
             log_path = str(self.log_file)
             target_dir = self._resolve_ota_target_dir(installed_dir)
+            spawn_updater = updater_exe
+            spawn_cwd = installed_dir
+            if sys.platform.startswith("darwin") and target_dir != installed_dir:
+                staged_updater = Path(staging_dir) / updater_exe.name
+                shutil.copy2(updater_exe, staged_updater)
+                os.chmod(staged_updater, 0o755)
+                spawn_updater = staged_updater
+                spawn_cwd = Path(staging_dir)
             subprocess.Popen(
                 [
-                    str(updater_exe),
+                    str(spawn_updater),
                     "--target-dir",
                     str(target_dir),
                     "--update-zip",
@@ -366,7 +374,7 @@ class UpdateManager:
                     info.latest_version,
                 ],
                 close_fds=True,
-                cwd=str(installed_dir),
+                cwd=str(spawn_cwd),
             )
             return True
         except OTALocalCancelled:
