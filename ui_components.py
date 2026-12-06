@@ -1,19 +1,42 @@
 from pathlib import Path
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QIcon, QAction, QGuiApplication
+import sys
+from typing import Optional
+
+from PyQt6.QtCore import (
+    QEasingCurve,
+    QPropertyAnimation,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    pyqtProperty,
+    pyqtSignal,
+)
+from PyQt6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QGuiApplication,
+    QIcon,
+    QPainter,
+    QPen,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
+    QButtonGroup,
     QDialog,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QProgressDialog,
     QPushButton,
-    QVBoxLayout,
     QRadioButton,
-    QButtonGroup,
-    QListWidget,
-    QListWidgetItem,
-    QFrame,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
 )
 
 from theme_support import (
@@ -23,15 +46,350 @@ from theme_support import (
     prefers_light_theme,
 )
 
+
+def _resolve_asset_path(filename: str) -> str:
+    """Resolve an asset file path safely whether running from source or frozen executable."""
+    candidates = []
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidates.append(Path(sys._MEIPASS) / "assets" / filename)
+    candidates.append(Path(__file__).resolve().parent / "assets" / filename)
+    candidates.append(Path.cwd() / "assets" / filename)
+    candidates.append(Path(sys.executable).parent / "assets" / filename)
+    for c in candidates:
+        if c.exists():
+            return c.as_posix()
+    return (Path(__file__).resolve().parent / "assets" / filename).as_posix()
+
+
+def tint_icon(asset_rel_path: str, color_hex: Optional[str] = None, size: int = 16) -> QIcon:
+    """Render an SVG/image icon tinted crisply in monochrome at 2x DPR."""
+    path = _resolve_asset_path(asset_rel_path)
+    base_icon = QIcon(path)
+    if base_icon.isNull() or not color_hex:
+        return base_icon
+
+    scale = 2
+    px_size = size * scale
+    pixmap = base_icon.pixmap(QSize(px_size, px_size))
+    if pixmap.isNull():
+        return base_icon
+
+    tinted = QPixmap(pixmap.size())
+    tinted.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(tinted)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    painter.drawPixmap(0, 0, pixmap)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(tinted.rect(), QColor(color_hex))
+    painter.end()
+    tinted.setDevicePixelRatio(scale)
+    return QIcon(tinted)
+
+
+def make_hairline_divider() -> QFrame:
+    """Create a 1px Apple HIG hairline inset separator."""
+    line = QFrame()
+    line.setObjectName("hairline")
+    line.setFrameShape(QFrame.Shape.HLine)
+    line.setFixedHeight(1)
+    return line
+
+
+def make_section_header(text: str) -> QLabel:
+    """Create an uppercase tracked Apple Settings section header."""
+    lbl = QLabel(text.upper())
+    lbl.setObjectName("sectionHeader")
+    return lbl
+
+
+class InsetGroupedCard(QFrame):
+    """Elevated rounded grouped container matching SwiftUI InsetGroupedListStyle."""
+
+    def __init__(self, object_name: str = "groupedCard", parent=None):
+        super().__init__(parent)
+        self.setObjectName(object_name)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+
+
+class SwiftSegmentedControl(QWidget):
+    """
+    Apple HIG segmented control with spring-animated sliding capsule thumb.
+    Provides a QComboBox-compatible index/text API for clean drop-in control.
+    """
+
+    currentIndexChanged = pyqtSignal(int)
+
+    def __init__(self, items: list[str], parent=None):
+        super().__init__(parent)
+        self._items = list(items)
+        self._current_index = 0
+        self._thumb_pos = 0.0
+        self._pressed_index = -1
+        self._hover_index = -1
+        self._is_light = prefers_light_theme()
+
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFixedHeight(30)
+        self.setMinimumWidth(max(120, len(self._items) * 68))
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+        self._anim = QPropertyAnimation(self, b"thumbPos", self)
+        self._anim.setDuration(180)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    @pyqtProperty(float)
+    def thumbPos(self) -> float:
+        return self._thumb_pos
+
+    @thumbPos.setter
+    def thumbPos(self, val: float):
+        self._thumb_pos = float(val)
+        self.update()
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemText(self, index: int) -> str:
+        return self._items[index]
+
+    def currentIndex(self) -> int:
+        return self._current_index
+
+    def currentText(self) -> str:
+        if 0 <= self._current_index < len(self._items):
+            return self._items[self._current_index]
+        return ""
+
+    def setCurrentIndex(self, index: int, animate: bool = True):
+        if not (0 <= index < len(self._items)):
+            return
+        changed = index != self._current_index
+        self._current_index = index
+        if animate and self.isVisible():
+            self._anim.stop()
+            self._anim.setStartValue(self._thumb_pos)
+            self._anim.setEndValue(float(index))
+            self._anim.start()
+        else:
+            self._thumb_pos = float(index)
+            self.update()
+        if changed:
+            self.currentIndexChanged.emit(index)
+
+    def set_theme(self, is_light: bool):
+        self._is_light = is_light
+        self.update()
+
+    def _index_at_x(self, x: float) -> int:
+        if not self._items:
+            return -1
+        w = max(1.0, float(self.width()))
+        idx = int((x / w) * len(self._items))
+        return max(0, min(len(self._items) - 1, idx))
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed_index = self._index_at_x(event.position().x())
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        idx = self._index_at_x(event.position().x())
+        if idx != self._hover_index:
+            self._hover_index = idx
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover_index = -1
+        self._pressed_index = -1
+        self.update()
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            idx = self._index_at_x(event.position().x())
+            self._pressed_index = -1
+            if idx != -1:
+                self.setCurrentIndex(idx, animate=True)
+            self.update()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):
+        if not self._items:
+            return
+        c = get_theme_tokens(self._is_light)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(c["tertiary_bg"]))
+        painter.drawRoundedRect(rect, 8.0, 8.0)
+
+        n = len(self._items)
+        pad = 2.5
+        seg_w = (self.width() - 2 * pad) / n
+        thumb_x = pad + self._thumb_pos * seg_w
+        thumb_rect = QRectF(thumb_x, pad, seg_w, self.height() - 2 * pad)
+
+        # Subtle thumb elevation
+        if self._is_light:
+            painter.setPen(QPen(QColor(0, 0, 0, 16), 1.0))
+        else:
+            painter.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
+        painter.setBrush(QColor(c["segmented_thumb"]))
+        painter.drawRoundedRect(thumb_rect, 6.0, 6.0)
+
+        # Subtle segment separators between inactive items
+        sep_color = QColor(c["text_muted"])
+        sep_color.setAlpha(45)
+        painter.setPen(QPen(sep_color, 1.0))
+        for i in range(1, n):
+            if abs(i - 0.5 - self._thumb_pos) < 0.7 or abs(i + 0.5 - self._thumb_pos) < 0.7:
+                continue
+            sx = pad + i * seg_w
+            painter.drawLine(int(sx), 7, int(sx), self.height() - 7)
+
+        # Labels
+        base_font = painter.font()
+        base_font.setPointSizeF(9.0)
+        for i, label in enumerate(self._items):
+            seg_rect = QRectF(pad + i * seg_w, 0, seg_w, self.height())
+            is_active = i == self._current_index
+            f = QFont(base_font)
+            f.setWeight(QFont.Weight.DemiBold if is_active else QFont.Weight.Medium)
+            painter.setFont(f)
+            if is_active:
+                painter.setPen(QColor(c["text_primary"]))
+            elif i == self._hover_index:
+                painter.setPen(QColor(c["text_primary"]))
+            else:
+                painter.setPen(QColor(c["text_muted"]))
+            if self._pressed_index == i and not is_active:
+                seg_rect.adjust(0, 0.5, 0, 0.5)
+            painter.drawText(seg_rect, Qt.AlignmentFlag.AlignCenter, label)
+
+        painter.end()
+
+
+class SwiftTabBar(QWidget):
+    """
+    Two-row Apple pill tab grid for the 7 Control Panel sections.
+    Exposes QComboBox-compatible count/itemText/currentIndex/setCurrentIndex API.
+    """
+
+    currentIndexChanged = pyqtSignal(int)
+
+    def __init__(self, tabs: list[tuple[str, str, str]], parent=None):
+        """
+        tabs: list of (full_title, short_label, icon_name)
+        """
+        super().__init__(parent)
+        self._tabs = list(tabs)
+        self._current_index = 0
+        self._buttons: list[QPushButton] = []
+        self._is_light = prefers_light_theme()
+
+        self.setObjectName("swiftTabBar")
+        grid = QGridLayout(self)
+        grid.setContentsMargins(4, 4, 4, 4)
+        grid.setSpacing(4)
+
+        for idx, (full_title, short_label, icon_name) in enumerate(self._tabs):
+            btn = QPushButton(short_label)
+            btn.setToolTip(full_title)
+            btn.setCheckable(True)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setFixedHeight(28)
+            btn.clicked.connect(lambda _checked=False, i=idx: self.setCurrentIndex(i))
+            row = 0 if idx < 4 else 1
+            col = idx if idx < 4 else idx - 4
+            grid.addWidget(btn, row, col)
+            self._buttons.append(btn)
+
+        # Stretch empty 4th slot on second row and equalize all 4 pill columns
+        for col in range(4):
+            grid.setColumnStretch(col, 1)
+        if len(self._tabs) == 7:
+            spacer = QWidget()
+            spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            grid.addWidget(spacer, 1, 3)
+
+        self._refresh_styles()
+
+    def count(self) -> int:
+        return len(self._tabs)
+
+    def itemText(self, index: int) -> str:
+        return self._tabs[index][0]
+
+    def currentIndex(self) -> int:
+        return self._current_index
+
+    def setCurrentIndex(self, index: int):
+        if not (0 <= index < len(self._tabs)):
+            return
+        changed = index != self._current_index
+        self._current_index = index
+        self._refresh_styles()
+        if changed:
+            self.currentIndexChanged.emit(index)
+
+    def set_theme(self, is_light: bool):
+        self._is_light = is_light
+        self._refresh_styles()
+
+    def _refresh_styles(self):
+        c = get_theme_tokens(self._is_light)
+        self.setStyleSheet(
+            f"QWidget#swiftTabBar {{ background-color: {c['tertiary_bg']}; border-radius: 10px; }}"
+        )
+        for idx, btn in enumerate(self._buttons):
+            active = idx == self._current_index
+            btn.setChecked(active)
+            icon_name = self._tabs[idx][2]
+            icon_color = c["accent"] if active else c["text_muted"]
+            btn.setIcon(tint_icon(f"icons/{icon_name}.svg", icon_color, size=14))
+            btn.setIconSize(QSize(14, 14))
+            if active:
+                btn.setStyleSheet(
+                    f"QPushButton {{ background-color: {c['segmented_thumb']}; color: {c['text_primary']}; "
+                    f"border: 1px solid {c['border']}; border-radius: 7px; font-size: 8.5pt; "
+                    f"font-weight: 600; padding: 0px 8px; }}"
+                )
+            else:
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: transparent; color: {c['text_muted']}; border: none; "
+                    f"border-radius: 7px; font-size: 8.5pt; font-weight: 500; padding: 0px 8px; }} "
+                    f"QPushButton:hover {{ color: {c['text_primary']}; background-color: rgba(128,128,128,0.10); }}"
+                )
+
+
 class ModernPromptDialog(QDialog):
-    """A reusable, themed prompt dialog (Confirm/Cancel)."""
-    def __init__(self, parent=None, title="Prompt", headline_text="", info_text="", yes_text="Yes", no_text="No", min_width=440, min_height=170):
+    """Apple HIG alert / confirmation sheet."""
+
+    def __init__(
+        self,
+        parent=None,
+        title="Prompt",
+        headline_text="",
+        info_text="",
+        yes_text="Yes",
+        no_text="No",
+        min_width=420,
+        min_height=160,
+    ):
         super().__init__(parent)
         self._accepted = False
-        
+
         is_light = prefers_light_theme()
         colors = get_theme_tokens(is_light)
-        
+
         self.setWindowTitle(title)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowFlags(
@@ -42,9 +400,12 @@ class ModernPromptDialog(QDialog):
             | Qt.WindowType.MSWindowsFixedSizeDialogHint
         )
         self.setMinimumWidth(min_width)
+        self.setMinimumHeight(min_height)
 
         headline = QLabel(headline_text)
-        headline.setStyleSheet(f"color:{colors['text_primary']}; font-size: 13.5pt; font-weight: 800;")
+        headline.setStyleSheet(
+            f"color:{colors['text_primary']}; font-size: 13pt; font-weight: 700; letter-spacing: -0.2px;"
+        )
 
         info_lbl = QLabel(info_text)
         info_lbl.setWordWrap(True)
@@ -53,12 +414,14 @@ class ModernPromptDialog(QDialog):
         yes_btn = QPushButton(yes_text)
         yes_btn.setObjectName("yesBtn")
         yes_btn.setFixedHeight(36)
-        yes_btn.setMinimumWidth(85)
+        yes_btn.setMinimumWidth(88)
+        yes_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         no_btn = QPushButton(no_text)
         no_btn.setObjectName("noBtn")
         no_btn.setFixedHeight(36)
         no_btn.setMinimumWidth(80)
+        no_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         def _accept():
             self._accepted = True
@@ -75,10 +438,10 @@ class ModernPromptDialog(QDialog):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 22, 24, 24)
-        root.setSpacing(14)
+        root.setSpacing(12)
         root.addWidget(headline)
         root.addWidget(info_lbl)
-        root.addSpacing(10)
+        root.addSpacing(8)
         root.addLayout(btn_row)
 
         self.setStyleSheet(get_dialog_stylesheet(is_light))
@@ -96,18 +459,19 @@ class ModernPromptDialog(QDialog):
         self._accepted = False
         self.reject()
         event.accept()
-        
+
     @property
     def is_accepted(self) -> bool:
         return self._accepted
 
 
 class ModernProgressDialog(QProgressDialog):
-    """A reusable, themed progress dialog."""
-    def __init__(self, parent=None, title="Progress", label_text="Loading...", min_width=480, min_height=210):
+    """Apple HIG progress dialog for OTA downloads."""
+
+    def __init__(self, parent=None, title="Progress", label_text="Loading...", min_width=440, min_height=190):
         super().__init__(label_text, "Cancel", 0, 0, parent)
         is_light = prefers_light_theme()
-        
+
         self.setWindowTitle(title)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowFlags(
@@ -118,30 +482,19 @@ class ModernProgressDialog(QProgressDialog):
             | Qt.WindowType.MSWindowsFixedSizeDialogHint
         )
         self.setMinimumDuration(0)
+        self.setStyleSheet(get_progress_dialog_stylesheet(is_light))
         self.setAutoClose(True)
         self.setAutoReset(False)
         self.setMinimumWidth(min_width)
         self.setMinimumHeight(min_height)
-        
-def _resolve_asset_path(filename: str) -> str:
-    """Resolve an asset file path safely whether running from source or frozen executable."""
-    import sys
-    candidates = []
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        candidates.append(Path(sys._MEIPASS) / "assets" / filename)
-    candidates.append(Path(__file__).resolve().parent / "assets" / filename)
-    candidates.append(Path.cwd() / "assets" / filename)
-    candidates.append(Path(sys.executable).parent / "assets" / filename)
-    for c in candidates:
-        if c.exists():
-            return c.as_posix()
-    return (Path(__file__).resolve().parent / "assets" / filename).as_posix()
+        self.setMinimumHeight(min_height)
 
 
 def setup_pin_visibility_toggle(line_edit: QLineEdit):
     """Add a clickable visibility toggle (eye / eye-off icon) inside a password QLineEdit."""
-    eye_icon = QIcon(_resolve_asset_path("eye.svg"))
-    eye_off_icon = QIcon(_resolve_asset_path("eye_off.svg"))
+    colors = get_theme_tokens(prefers_light_theme())
+    eye_icon = tint_icon("eye.svg", colors["text_muted"], size=16)
+    eye_off_icon = tint_icon("eye_off.svg", colors["text_muted"], size=16)
 
     action = line_edit.addAction(eye_icon, QLineEdit.ActionPosition.TrailingPosition)
     action.setToolTip("Show PIN")
@@ -161,7 +514,8 @@ def setup_pin_visibility_toggle(line_edit: QLineEdit):
 
 
 class BleChangePinDialog(QDialog):
-    """A themed dialog for changing the BLE PIN (Old PIN + New PIN)."""
+    """Grouped Apple HIG dialog for changing the BLE PIN."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._old_pin = ""
@@ -183,11 +537,18 @@ class BleChangePinDialog(QDialog):
         self.setMinimumHeight(200)
 
         headline = QLabel("Change BLE PIN")
-        headline.setStyleSheet(f"color:{colors['text_primary']}; font-size: 13.5pt; font-weight: 800;")
+        headline.setStyleSheet(
+            f"color:{colors['text_primary']}; font-size: 13pt; font-weight: 700; letter-spacing: -0.2px;"
+        )
 
         info_lbl = QLabel("Enter the current PIN and the new 6-digit PIN.")
         info_lbl.setWordWrap(True)
-        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9.5pt;")
+        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt;")
+
+        card = InsetGroupedCard()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(14, 12, 14, 12)
+        card_layout.setSpacing(10)
 
         self.old_pin_input = QLineEdit()
         self.old_pin_input.setPlaceholderText("Current PIN")
@@ -201,21 +562,26 @@ class BleChangePinDialog(QDialog):
         self.new_pin_input.setFixedHeight(34)
         self.new_pin_toggle = setup_pin_visibility_toggle(self.new_pin_input)
 
+        card_layout.addWidget(self.old_pin_input)
+        card_layout.addWidget(self.new_pin_input)
+
         change_btn = QPushButton("Change")
         change_btn.setObjectName("yesBtn")
         change_btn.setFixedHeight(36)
-        change_btn.setMinimumWidth(85)
+        change_btn.setMinimumWidth(88)
+        change_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         cancel_btn = QPushButton("Cancel")
         cancel_btn.setObjectName("noBtn")
         cancel_btn.setFixedHeight(36)
         cancel_btn.setMinimumWidth(80)
+        cancel_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         def _accept():
             old = self.old_pin_input.text().strip()
             new = self.new_pin_input.text().strip()
             if not old or not new:
-                return  # Don't accept if fields are empty
+                return
             self._old_pin = old
             self._new_pin = new
             self.accept()
@@ -231,12 +597,11 @@ class BleChangePinDialog(QDialog):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 22, 24, 24)
-        root.setSpacing(14)
+        root.setSpacing(12)
         root.addWidget(headline)
         root.addWidget(info_lbl)
-        root.addWidget(self.old_pin_input)
-        root.addWidget(self.new_pin_input)
-        root.addSpacing(8)
+        root.addWidget(card)
+        root.addSpacing(4)
         root.addLayout(btn_row)
 
         self.setStyleSheet(get_dialog_stylesheet(is_light))
@@ -266,7 +631,8 @@ class BleChangePinDialog(QDialog):
 
 
 class CustomApiKeyDialog(QDialog):
-    """Themed dialog for setting a user-defined custom API key."""
+    """Apple HIG sheet dialog for setting a user-defined custom API key."""
+
     def __init__(self, parent=None, current_key: str = ""):
         super().__init__(parent)
         self._accepted = False
@@ -284,37 +650,61 @@ class CustomApiKeyDialog(QDialog):
             | Qt.WindowType.WindowSystemMenuHint
             | Qt.WindowType.MSWindowsFixedSizeDialogHint
         )
-        self.setMinimumWidth(500)
+        self.setMinimumWidth(480)
 
         headline = QLabel("Custom API Key")
-        headline.setStyleSheet(f"color:{colors['text_primary']}; font-size: 13.5pt; font-weight: 800;")
+        headline.setStyleSheet(
+            f"color:{colors['text_primary']}; font-size: 13pt; font-weight: 700; letter-spacing: -0.2px;"
+        )
 
         info_lbl = QLabel(
             "Configure a merchant-managed secret key for this connector terminal. "
             "Must be 16–32 characters with verified entropy, avoiding repetitive or sequential character patterns."
         )
         info_lbl.setWordWrap(True)
-        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9.5pt;")
+        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt; line-height: 1.35;")
+
+        card = InsetGroupedCard()
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(14, 12, 14, 12)
+        card_layout.setSpacing(8)
+
+        input_header = QHBoxLayout()
+        lbl_key = QLabel("Secret Key")
+        lbl_key.setStyleSheet(f"color:{colors['text_secondary']}; font-size: 8.5pt; font-weight: 600;")
+        self.char_count_lbl = QLabel("0 / 32")
+        self.char_count_lbl.setStyleSheet(
+            f"color:{colors['text_muted']}; font-family: {colors['mono_family']}; font-size: 8pt;"
+        )
+        input_header.addWidget(lbl_key)
+        input_header.addStretch()
+        input_header.addWidget(self.char_count_lbl)
+        card_layout.addLayout(input_header)
 
         self.key_input = QLineEdit()
         self.key_input.setPlaceholderText("Enter custom key (16–32 characters)")
         self.key_input.setMaxLength(32)
         self.key_input.setFixedHeight(34)
+        self.key_input.textChanged.connect(lambda t: self.char_count_lbl.setText(f"{len(t.strip())} / 32"))
+        card_layout.addWidget(self.key_input)
 
         self.error_lbl = QLabel("")
-        self.error_lbl.setStyleSheet("color: #ef4444; font-size: 9pt; font-weight: 600;")
+        self.error_lbl.setStyleSheet(f"color: {colors['danger_text']}; font-size: 8.5pt; font-weight: 600;")
         self.error_lbl.setWordWrap(True)
         self.error_lbl.hide()
+        card_layout.addWidget(self.error_lbl)
 
         save_btn = QPushButton("Save Key")
         save_btn.setObjectName("saveBtn")
         save_btn.setFixedHeight(36)
-        save_btn.setMinimumWidth(95)
+        save_btn.setMinimumWidth(96)
+        save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         cancel_btn = QPushButton("Cancel")
         cancel_btn.setObjectName("cancelBtn")
         cancel_btn.setFixedHeight(36)
         cancel_btn.setMinimumWidth(80)
+        cancel_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         from security import validate_custom_api_key
 
@@ -341,12 +731,11 @@ class CustomApiKeyDialog(QDialog):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 22, 24, 24)
-        root.setSpacing(14)
+        root.setSpacing(12)
         root.addWidget(headline)
         root.addWidget(info_lbl)
-        root.addWidget(self.key_input)
-        root.addWidget(self.error_lbl)
-        root.addSpacing(8)
+        root.addWidget(card)
+        root.addSpacing(4)
         root.addLayout(btn_row)
 
         self.setStyleSheet(_get_settings_dialog_stylesheet(is_light))
@@ -375,23 +764,24 @@ class CustomApiKeyDialog(QDialog):
 
 
 def _get_settings_dialog_stylesheet(is_light: bool) -> str:
-    """Delegates to the centralized, unified Material Design dialog stylesheet."""
+    """Delegates to the centralized, unified Apple HIG dialog stylesheet."""
     return get_dialog_stylesheet(is_light)
 
 
 class SettingsDialog(QDialog):
     """
-    Polished, secure Settings dialog providing:
-    1. API key inspection, regeneration, and custom merchant key configuration.
-    2. Dynamic CORS policy configuration (Allowlist mode vs Allow All mode).
+    Apple System Settings-inspired dialog with inset grouped sections:
+    1. API Authentication (primary 256-bit credential + custom merchant key row).
+    2. Web Access & CORS Policy (animated segmented control + origins list).
     """
+
     def __init__(self, parent=None):
         super().__init__(parent)
         from config import config
-        self.config = config
 
-        is_light = prefers_light_theme()
-        colors = get_theme_tokens(is_light)
+        self.config = config
+        self._is_light = prefers_light_theme()
+        colors = get_theme_tokens(self._is_light)
 
         self.setWindowTitle("Settings")
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -409,74 +799,74 @@ class SettingsDialog(QDialog):
         root.setSpacing(14)
 
         headline = QLabel("Settings")
-        headline.setStyleSheet(f"color:{colors['text_primary']}; font-size: 13.5pt; font-weight: 800; padding: 0px 0px 2px 0px;")
+        headline.setStyleSheet(
+            f"color:{colors['text_primary']}; font-size: 14pt; font-weight: 700; letter-spacing: -0.25px;"
+        )
         root.addWidget(headline)
 
-        # ── 1. API Key Section ──
-        key_header_row = QHBoxLayout()
-        key_header_row.setContentsMargins(0, 0, 0, 0)
-        key_header_row.setSpacing(8)
+        # ── 1. API AUTHENTICATION SECTION ──
+        root.addWidget(make_section_header("API Authentication"))
 
+        auth_card = InsetGroupedCard()
+        auth_layout = QVBoxLayout(auth_card)
+        auth_layout.setContentsMargins(14, 14, 14, 14)
+        auth_layout.setSpacing(12)
+
+        key_header_row = QHBoxLayout()
+        key_header_row.setSpacing(8)
         key_section_lbl = QLabel("API Key")
-        key_section_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 11pt; font-weight: 700;")
+        key_section_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 10.5pt; font-weight: 600;")
         key_header_row.addWidget(key_section_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
         key_header_row.addStretch()
 
         self.key_badge = QLabel()
         self.key_badge.setObjectName("keyBadge")
         key_header_row.addWidget(self.key_badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        root.addLayout(key_header_row)
+        auth_layout.addLayout(key_header_row)
 
         key_desc_lbl = QLabel("Authentication credential for connected applications and browser extensions.")
-        key_desc_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt;")
-        root.addWidget(key_desc_lbl)
+        key_desc_lbl.setWordWrap(True)
+        key_desc_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8.5pt;")
+        auth_layout.addWidget(key_desc_lbl)
 
-        # Primary Standard Actions Row (Auto-Generated 256-bit Key)
         key_primary_row = QHBoxLayout()
         key_primary_row.setSpacing(8)
 
         self.btn_copy_key = QPushButton("Copy Key")
         self.btn_copy_key.setObjectName("tonalActionBtn")
         self.btn_copy_key.setFixedHeight(34)
-        self.btn_copy_key.setIcon(QIcon(_resolve_asset_path("icons/content_copy.svg")))
+        self.btn_copy_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=15))
         self.btn_copy_key.clicked.connect(self._copy_key)
         key_primary_row.addWidget(self.btn_copy_key, 2)
 
         self.btn_regenerate_key = QPushButton("Regenerate Key")
         self.btn_regenerate_key.setObjectName("actionBtn")
         self.btn_regenerate_key.setFixedHeight(34)
-        self.btn_regenerate_key.setIcon(QIcon(_resolve_asset_path("icons/refresh.svg")))
+        self.btn_regenerate_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=15))
         self.btn_regenerate_key.clicked.connect(self._regenerate_key)
         key_primary_row.addWidget(self.btn_regenerate_key, 1)
 
-        root.addLayout(key_primary_row)
+        auth_layout.addLayout(key_primary_row)
+        root.addWidget(auth_card)
 
-        # ── Advanced / Legacy Integration Section (Lower Hierarchy) ──
-        legacy_card = QFrame()
-        legacy_card.setObjectName("legacyCard")
-        legacy_card.setStyleSheet(
-            f"QFrame#legacyCard {{ "
-            f"background-color: {'rgba(241, 245, 249, 0.6)' if is_light else 'rgba(30, 41, 59, 0.35)'}; "
-            f"border: 1px dashed {'#cbd5e1' if is_light else '#334155'}; "
-            f"border-radius: 6px; padding: 8px 10px; }}"
-        )
+        # Lower-hierarchy custom key inset grouped card
+        legacy_card = InsetGroupedCard(object_name="legacyCard")
         legacy_layout = QVBoxLayout(legacy_card)
-        legacy_layout.setContentsMargins(10, 8, 10, 8)
-        legacy_layout.setSpacing(6)
+        legacy_layout.setContentsMargins(14, 12, 14, 12)
+        legacy_layout.setSpacing(8)
 
-        legacy_header_row = QHBoxLayout()
         legacy_title = QLabel("Third-Party Integrations")
-        legacy_title.setStyleSheet(f"color:{colors['text_secondary']}; font-size: 8.5pt; font-weight: 700;")
-        legacy_header_row.addWidget(legacy_title)
-        legacy_header_row.addStretch()
-        legacy_layout.addLayout(legacy_header_row)
+        legacy_title.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
+        legacy_layout.addWidget(legacy_title)
 
         legacy_desc = QLabel(
             "Standard merchants use the auto-generated 256-bit token. "
             "Configure a custom key only if your third-party software requires a fixed pre-shared credential."
         )
         legacy_desc.setWordWrap(True)
-        legacy_desc.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8pt; line-height: 1.3;")
+        legacy_desc.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8.5pt; line-height: 1.3;")
         legacy_layout.addWidget(legacy_desc)
 
         legacy_btn_row = QHBoxLayout()
@@ -484,16 +874,18 @@ class SettingsDialog(QDialog):
 
         self.btn_set_custom_key = QPushButton("Set Custom Key...")
         self.btn_set_custom_key.setObjectName("subtleActionBtn")
-        self.btn_set_custom_key.setIcon(QIcon(_resolve_asset_path("icons/key.svg")))
+        self.btn_set_custom_key.setIcon(tint_icon("icons/key.svg", colors["text_secondary"], size=14))
         self.btn_set_custom_key.setToolTip("Configure a custom secret key for third-party integrations")
         self.btn_set_custom_key.setFixedHeight(30)
+        self.btn_set_custom_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_set_custom_key.clicked.connect(self._set_custom_key)
         legacy_btn_row.addWidget(self.btn_set_custom_key)
 
         self.btn_revert_auto_key = QPushButton("Revert to Auto Key")
         self.btn_revert_auto_key.setObjectName("subtleActionBtn")
-        self.btn_revert_auto_key.setIcon(QIcon(_resolve_asset_path("icons/refresh.svg")))
+        self.btn_revert_auto_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=14))
         self.btn_revert_auto_key.setFixedHeight(30)
+        self.btn_revert_auto_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_revert_auto_key.clicked.connect(self._revert_to_auto_key)
         legacy_btn_row.addWidget(self.btn_revert_auto_key)
         legacy_btn_row.addStretch()
@@ -501,21 +893,32 @@ class SettingsDialog(QDialog):
         legacy_layout.addLayout(legacy_btn_row)
         root.addWidget(legacy_card)
 
-        # Separator
-        border_col = colors.get('border', '#334155')
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setFixedHeight(1)
-        sep.setStyleSheet(f"background-color: {border_col}; border: none; margin: 4px 0px;")
-        root.addWidget(sep)
+        # ── 2. WEB ACCESS & CORS SECTION ──
+        root.addWidget(make_section_header("Web Access & CORS Policy"))
 
-        # ── 2. CORS & Web Access Policy Section ──
-        cors_lbl = QLabel("Web Access & CORS Policy")
-        cors_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 11pt; font-weight: 700;")
-        root.addWidget(cors_lbl)
+        cors_card = InsetGroupedCard()
+        cors_layout = QVBoxLayout(cors_card)
+        cors_layout.setContentsMargins(14, 12, 14, 14)
+        cors_layout.setSpacing(10)
 
+        policy_row = QHBoxLayout()
+        policy_row.setSpacing(10)
+        policy_lbl = QLabel("Origin Policy")
+        policy_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
+        policy_row.addWidget(policy_lbl)
+        policy_row.addStretch()
+
+        self.cors_segmented = SwiftSegmentedControl(["Allowlist", "Allow All"])
+        self.cors_segmented.set_theme(self._is_light)
+        self.cors_segmented.setFixedWidth(210)
+        policy_row.addWidget(self.cors_segmented)
+        cors_layout.addLayout(policy_row)
+
+        # Keep synchronized QRadioButton attributes hidden for seamless compatibility
         self.radio_allowlist = QRadioButton("Restricted Allowlist (Recommended)")
         self.radio_allow_all = QRadioButton("Allow All Origins (Custom Applications / Local Dev)")
+        self.radio_allowlist.hide()
+        self.radio_allow_all.hide()
         self.cors_group = QButtonGroup(self)
         self.cors_group.addButton(self.radio_allowlist)
         self.cors_group.addButton(self.radio_allow_all)
@@ -523,25 +926,22 @@ class SettingsDialog(QDialog):
         current_mode = self.config.cors_mode
         if current_mode == "allow_all":
             self.radio_allow_all.setChecked(True)
+            self.cors_segmented.setCurrentIndex(1, animate=False)
         else:
             self.radio_allowlist.setChecked(True)
+            self.cors_segmented.setCurrentIndex(0, animate=False)
 
         self.radio_allowlist.toggled.connect(self._on_cors_mode_changed)
+        self.cors_segmented.currentIndexChanged.connect(self._on_cors_segmented_changed)
 
-        radio_layout = QVBoxLayout()
-        radio_layout.setSpacing(6)
-        radio_layout.setContentsMargins(0, 0, 0, 0)
-        radio_layout.addWidget(self.radio_allowlist)
-        radio_layout.addWidget(self.radio_allow_all)
-        root.addLayout(radio_layout)
+        cors_layout.addWidget(make_hairline_divider())
 
-        # Origins editor (showing 5-6 rows comfortably)
         self.origins_list = QListWidget()
-        self.origins_list.setMinimumHeight(150)
-        self.origins_list.setMaximumHeight(180)
+        self.origins_list.setMinimumHeight(136)
+        self.origins_list.setMaximumHeight(165)
         for origin in self.config.cors_allowed_origins:
             self.origins_list.addItem(origin)
-        root.addWidget(self.origins_list)
+        cors_layout.addWidget(self.origins_list)
 
         add_origin_row = QHBoxLayout()
         add_origin_row.setSpacing(8)
@@ -553,21 +953,25 @@ class SettingsDialog(QDialog):
         self.btn_add_origin = QPushButton("Add")
         self.btn_add_origin.setObjectName("actionBtn")
         self.btn_add_origin.setFixedHeight(34)
-        self.btn_add_origin.setMinimumWidth(70)
+        self.btn_add_origin.setMinimumWidth(68)
+        self.btn_add_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_add_origin.clicked.connect(self._add_origin)
         add_origin_row.addWidget(self.btn_add_origin)
 
         self.btn_remove_origin = QPushButton("Remove Selected")
         self.btn_remove_origin.setObjectName("actionBtn")
         self.btn_remove_origin.setFixedHeight(34)
-        self.btn_remove_origin.setMinimumWidth(130)
+        self.btn_remove_origin.setMinimumWidth(124)
+        self.btn_remove_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_remove_origin.clicked.connect(self._remove_origin)
         add_origin_row.addWidget(self.btn_remove_origin)
-        root.addLayout(add_origin_row)
+        cors_layout.addLayout(add_origin_row)
+
+        root.addWidget(cors_card)
 
         self._on_cors_mode_changed(self.radio_allowlist.isChecked())
 
-        # Bottom buttons
+        # Bottom action bar
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
         btn_row.addStretch()
@@ -575,42 +979,51 @@ class SettingsDialog(QDialog):
         self.btn_cancel = QPushButton("Cancel")
         self.btn_cancel.setObjectName("cancelBtn")
         self.btn_cancel.setFixedHeight(36)
-        self.btn_cancel.setMinimumWidth(85)
+        self.btn_cancel.setMinimumWidth(84)
+        self.btn_cancel.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_cancel.clicked.connect(self.reject)
         btn_row.addWidget(self.btn_cancel)
 
         self.btn_save = QPushButton("Save Changes")
         self.btn_save.setObjectName("saveBtn")
         self.btn_save.setFixedHeight(36)
-        self.btn_save.setMinimumWidth(115)
+        self.btn_save.setMinimumWidth(118)
+        self.btn_save.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_save.clicked.connect(self._save_and_close)
         btn_row.addWidget(self.btn_save)
-        root.addSpacing(8)
+        root.addSpacing(4)
         root.addLayout(btn_row)
 
-        self.setStyleSheet(_get_settings_dialog_stylesheet(is_light))
+        self.setStyleSheet(_get_settings_dialog_stylesheet(self._is_light))
         self._update_key_badge()
         self.adjustSize()
 
+    def _on_cors_segmented_changed(self, idx: int):
+        if idx == 0:
+            self.radio_allowlist.setChecked(True)
+        else:
+            self.radio_allow_all.setChecked(True)
+
     def _update_key_badge(self):
+        colors = get_theme_tokens(self._is_light)
         is_custom = getattr(self.config, "is_custom_api_key", False)
         if hasattr(self, "btn_revert_auto_key"):
             self.btn_revert_auto_key.setVisible(is_custom)
         if is_custom:
             self.key_badge.setText("● Active Key: Custom Merchant Key")
             self.key_badge.setStyleSheet(
-                "color: #10b981; font-size: 8.5pt; font-weight: 700; "
-                "background-color: rgba(16, 185, 129, 0.12); "
-                "border: 1px solid rgba(16, 185, 129, 0.35); "
-                "border-radius: 9px; padding: 2px 8px;"
+                f"color: {colors['success_text']}; font-size: 8pt; font-weight: 600; "
+                f"background-color: {colors['success_bg']}; "
+                f"border: 1px solid {colors['success_border']}; "
+                f"border-radius: 9px; padding: 2px 9px;"
             )
         else:
             self.key_badge.setText("● Active Key: Auto-Generated (256-bit)")
             self.key_badge.setStyleSheet(
-                "color: #38bdf8; font-size: 8.5pt; font-weight: 700; "
-                "background-color: rgba(56, 189, 248, 0.12); "
-                "border: 1px solid rgba(56, 189, 248, 0.35); "
-                "border-radius: 9px; padding: 2px 8px;"
+                f"color: {colors['accent']}; font-size: 8pt; font-weight: 600; "
+                f"background-color: {colors['accent_tint_bg']}; "
+                f"border: 1px solid {colors['accent_tint_border']}; "
+                f"border-radius: 9px; padding: 2px 9px;"
             )
 
     def _revert_to_auto_key(self):
@@ -698,7 +1111,6 @@ class SettingsDialog(QDialog):
         new_org = self.new_origin_input.text().strip().rstrip("/")
         if not new_org:
             return
-        # Avoid duplicate entries
         for i in range(self.origins_list.count()):
             if self.origins_list.item(i).text() == new_org:
                 return
@@ -723,8 +1135,6 @@ class SettingsDialog(QDialog):
             return
 
         mode = "allow_all" if self.radio_allow_all.isChecked() else "allowlist"
-        origins = []
-        for i in range(self.origins_list.count()):
-            origins.append(self.origins_list.item(i).text())
+        origins = [self.origins_list.item(i).text() for i in range(self.origins_list.count())]
         self.config.set_cors_settings(mode, origins)
         self.accept()

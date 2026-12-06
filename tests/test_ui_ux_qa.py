@@ -289,7 +289,8 @@ class TestInteractiveComponentsQA(unittest.TestCase):
         save_btn.click()
         self.assertFalse(dlg.is_accepted)
         self.assertFalse(dlg.error_lbl.isHidden())
-        self.assertIn("#ef4444", dlg.error_lbl.styleSheet())
+        ss = dlg.error_lbl.styleSheet()
+        self.assertTrue("#D70015" in ss or "#FF6961" in ss)
         dlg.close()
 
     def test_settings_dialog_active_key_badge_distinction(self):
@@ -300,13 +301,15 @@ class TestInteractiveComponentsQA(unittest.TestCase):
         with patch.object(type(dlg.config), "is_custom_api_key", new_callable=lambda: False):
             dlg._update_key_badge()
             self.assertIn("Auto-Generated", dlg.key_badge.text())
-            self.assertIn("#38bdf8", dlg.key_badge.styleSheet())
+            ss = dlg.key_badge.styleSheet()
+            self.assertTrue("#007AFF" in ss or "#0A84FF" in ss)
 
         # Custom merchant key mode
         with patch.object(type(dlg.config), "is_custom_api_key", new_callable=lambda: True):
             dlg._update_key_badge()
             self.assertIn("Custom Merchant Key", dlg.key_badge.text())
-            self.assertIn("#10b981", dlg.key_badge.styleSheet())
+            ss = dlg.key_badge.styleSheet()
+            self.assertTrue("#1E8E3E" in ss or "#30D158" in ss)
         dlg.close()
 
 

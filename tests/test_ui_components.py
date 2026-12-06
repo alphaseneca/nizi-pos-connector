@@ -73,15 +73,15 @@ class TestSubtleHoverTokens(unittest.TestCase):
 
     def test_subtle_hover_tokens_not_red(self):
         light_tokens = get_theme_tokens(is_light=True)
-        self.assertEqual(light_tokens["border_hover"], "#cbd5e1")
-        self.assertEqual(light_tokens["secondary_hover_border"], "#cbd5e1")
-        self.assertEqual(light_tokens["radio_hover_border"], "#cbd5e1")
+        self.assertEqual(light_tokens["border_hover"], "#C7C7CC")
+        self.assertEqual(light_tokens["secondary_hover_border"], "#C7C7CC")
+        self.assertEqual(light_tokens["radio_hover_border"], "#C7C7CC")
         self.assertNotEqual(light_tokens["border_hover"], "#fca5a5")
 
         dark_tokens = get_theme_tokens(is_light=False)
-        self.assertEqual(dark_tokens["border_hover"], "#475569")
-        self.assertEqual(dark_tokens["secondary_hover_border"], "#475569")
-        self.assertEqual(dark_tokens["radio_hover_border"], "#475569")
+        self.assertEqual(dark_tokens["border_hover"], "#48484A")
+        self.assertEqual(dark_tokens["secondary_hover_border"], "#48484A")
+        self.assertEqual(dark_tokens["radio_hover_border"], "#48484A")
 
 
 class TestModernPromptDialog(unittest.TestCase):
