@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 import sys
 from typing import Optional
@@ -5,6 +6,7 @@ from typing import Optional
 from PyQt6.QtCore import (
     QEasingCurve,
     QPropertyAnimation,
+    QRect,
     QRectF,
     QSize,
     Qt,
@@ -17,6 +19,7 @@ from PyQt6.QtGui import (
     QFont,
     QGuiApplication,
     QIcon,
+    QIconEngine,
     QPainter,
     QPen,
     QPixmap,
@@ -58,38 +61,68 @@ def _resolve_asset_path(filename: str) -> str:
     return (Path(__file__).resolve().parent / "assets" / filename).as_posix()
 
 
+class _TintedSvgIconEngine(QIconEngine):
+    """DPI-aware vector SVG QIconEngine that renders crisply at any fractional display scale."""
+
+    def __init__(self, svg_path: str, color_hex: Optional[str]):
+        super().__init__()
+        self._svg_path = svg_path
+        self._color_hex = color_hex
+
+    def _render_pixmap(self, logical_size: QSize, dpr: float, mode: QIcon.Mode) -> QPixmap:
+        from PyQt6.QtSvg import QSvgRenderer
+
+        w = max(1, logical_size.width())
+        h = max(1, logical_size.height())
+        scale = max(1.0, float(dpr))
+        px_w = max(1, math.ceil(w * scale))
+        px_h = max(1, math.ceil(h * scale))
+
+        pm = QPixmap(px_w, px_h)
+        pm.fill(Qt.GlobalColor.transparent)
+        renderer = QSvgRenderer(self._svg_path)
+        if renderer.isValid():
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            renderer.render(p, QRectF(0, 0, px_w, px_h))
+            fill_col = QColor(self._color_hex) if self._color_hex else None
+            if mode == QIcon.Mode.Disabled:
+                fill_col = QColor(self._color_hex) if self._color_hex else QColor("#9ca3af")
+                fill_col.setAlphaF(0.42)
+            if fill_col is not None:
+                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+                p.fillRect(pm.rect(), fill_col)
+            p.end()
+        pm.setDevicePixelRatio(scale)
+        return pm
+
+    def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State):
+        if rect.isEmpty():
+            return
+        dev = painter.device()
+        dpr = dev.devicePixelRatioF() if dev is not None else 1.0
+        pm = self._render_pixmap(rect.size(), dpr, mode)
+        painter.drawPixmap(rect, pm)
+
+    def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        screens = QGuiApplication.screens()
+        dpr = max((s.devicePixelRatio() for s in screens), default=2.0)
+        return self._render_pixmap(size, dpr, mode)
+
+    def clone(self) -> QIconEngine:
+        return _TintedSvgIconEngine(self._svg_path, self._color_hex)
+
+
 def tint_icon(asset_rel_path: str, color_hex: Optional[str] = None, size: int = 16) -> QIcon:
-    """Render a vector SVG icon crisply across DPI scales in normal and disabled modes."""
+    """Return a crisp, DPI-aware tinted vector QIcon for normal and disabled states."""
     path = _resolve_asset_path(asset_rel_path)
     if path.lower().endswith(".svg") and Path(path).is_file():
         try:
             from PyQt6.QtSvg import QSvgRenderer
 
-            renderer = QSvgRenderer(path)
-            if renderer.isValid():
-                icon = QIcon()
-                normal_color = QColor(color_hex) if color_hex else None
-                disabled_color = QColor(color_hex) if color_hex else QColor("#9ca3af")
-                disabled_color.setAlphaF(0.42)
-                for scale in (1.0, 1.25, 1.5, 2.0, 3.0):
-                    px_size = max(1, round(size * scale))
-                    for mode, fill_col in (
-                        (QIcon.Mode.Normal, normal_color),
-                        (QIcon.Mode.Disabled, disabled_color),
-                    ):
-                        pixmap = QPixmap(px_size, px_size)
-                        pixmap.fill(Qt.GlobalColor.transparent)
-                        painter = QPainter(pixmap)
-                        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-                        renderer.render(painter, QRectF(0, 0, px_size, px_size))
-                        if fill_col is not None:
-                            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-                            painter.fillRect(pixmap.rect(), fill_col)
-                        painter.end()
-                        pixmap.setDevicePixelRatio(scale)
-                        icon.addPixmap(pixmap, mode)
-                return icon
+            if QSvgRenderer(path).isValid():
+                return QIcon(_TintedSvgIconEngine(path, color_hex))
         except Exception:
             pass
 

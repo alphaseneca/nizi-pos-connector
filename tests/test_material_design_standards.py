@@ -96,8 +96,6 @@ class TestMaterialDesignStandards(unittest.TestCase):
             (flyout.btn_quick_qr, "Send QR"),
             (flyout.btn_quick_wait, "WAIT"),
             (flyout.btn_quick_pass, "PASS"),
-            (flyout.btn_ble_on, "BLE ON"),
-            (flyout.btn_ble_off, "BLE OFF"),
             (flyout.btn_ble_change_pin, "Change PIN"),
             (flyout.btn_ble_reset_pin, "Reset PIN"),
             (flyout.btn_update_language, "Download Language Firmware"),

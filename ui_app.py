@@ -242,6 +242,7 @@ class TrayFlyout(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         scroll_content = QWidget()
         scroll_content.setObjectName("scrollContent")
@@ -256,7 +257,7 @@ class TrayFlyout(QWidget):
 
         # ── Connection Status Card ───────────────────────────────────────
         card = InsetGroupedCard(object_name="statusCard")
-        card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(14, 12, 14, 12)
         card_layout.setSpacing(10)
@@ -379,7 +380,7 @@ class TrayFlyout(QWidget):
 
         # ── Control Panel ────────────────────────────────────────────────
         self.commands_container = QWidget()
-        self.commands_container.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.commands_container.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         commands_layout = QVBoxLayout(self.commands_container)
         commands_layout.setContentsMargins(0, 0, 0, 0)
         commands_layout.setSpacing(10)
@@ -402,7 +403,7 @@ class TrayFlyout(QWidget):
         commands_layout.addWidget(self.page_selector)
 
         self.stack = QStackedWidget()
-        self.stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         commands_layout.addWidget(self.stack)
 
         self._build_page_quick()          # 0
@@ -931,30 +932,33 @@ class TrayFlyout(QWidget):
         ble_card = InsetGroupedCard()
         bl = QVBoxLayout(ble_card)
         bl.setContentsMargins(14, 12, 14, 12)
-        bl.setSpacing(8)
+        bl.setSpacing(10)
 
-        bl.addWidget(self._make_field_label("Bluetooth"))
-        ble_row = QHBoxLayout()
-        ble_row.setSpacing(8)
-        self.btn_ble_on = QPushButton("BLE ON")
-        self.btn_ble_on.setIcon(_get_icon("bluetooth", str(c["text_primary"])))
-        self.btn_ble_on.setObjectName("secondaryBtn")
-        self.btn_ble_on.setFixedHeight(32)
-        self.btn_ble_on.clicked.connect(lambda: self._send_ble(True))
-        ble_row.addWidget(self.btn_ble_on)
+        ble_header_row = QHBoxLayout()
+        ble_header_row.setSpacing(8)
+        self.ble_icon_lbl = QLabel()
+        self.ble_icon_lbl.setFixedSize(16, 16)
+        ble_header_row.addWidget(self.ble_icon_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        self.btn_ble_off = QPushButton("BLE OFF")
-        self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", str(c["text_primary"])))
-        self.btn_ble_off.setObjectName("secondaryBtn")
-        self.btn_ble_off.setFixedHeight(32)
-        self.btn_ble_off.clicked.connect(lambda: self._send_ble(False))
-        ble_row.addWidget(self.btn_ble_off)
-        bl.addLayout(ble_row)
+        self.ble_title_lbl = QLabel("Bluetooth")
+        self.ble_title_lbl.setObjectName("modeLabel")
+        ble_header_row.addWidget(self.ble_title_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+        ble_header_row.addStretch()
+
+        self.ble_segmented = SwiftSegmentedControl(["Off", "On"])
+        self.ble_segmented.set_theme(self._light_theme)
+        self.ble_segmented.setFixedWidth(120)
+        self.ble_segmented.currentIndexChanged.connect(self._on_ble_segmented_changed)
+        ble_header_row.addWidget(self.ble_segmented, 0, Qt.AlignmentFlag.AlignVCenter)
+        bl.addLayout(ble_header_row)
+
+        bl.addWidget(make_hairline_divider())
 
         ble_pin_row = QHBoxLayout()
         ble_pin_row.setSpacing(8)
         self.btn_ble_change_pin = QPushButton("Change PIN")
         self.btn_ble_change_pin.setIcon(_get_icon("key", str(c["text_primary"])))
+        self.btn_ble_change_pin.setIconSize(QSize(16, 16))
         self.btn_ble_change_pin.setObjectName("secondaryBtn")
         self.btn_ble_change_pin.setFixedHeight(32)
         self.btn_ble_change_pin.clicked.connect(self._show_change_pin_dialog)
@@ -962,11 +966,14 @@ class TrayFlyout(QWidget):
 
         self.btn_ble_reset_pin = QPushButton("Reset PIN")
         self.btn_ble_reset_pin.setIcon(_get_icon("lock_reset", str(c["text_primary"])))
+        self.btn_ble_reset_pin.setIconSize(QSize(16, 16))
         self.btn_ble_reset_pin.setObjectName("secondaryBtn")
         self.btn_ble_reset_pin.setFixedHeight(32)
         self.btn_ble_reset_pin.clicked.connect(self._confirm_reset_pin)
         ble_pin_row.addWidget(self.btn_ble_reset_pin)
         bl.addLayout(ble_pin_row)
+
+        self._update_ble_buttons_style(False)
 
         self.ble_feedback = QLabel("")
         self.ble_feedback.setObjectName("instructionLabel")
@@ -1165,9 +1172,9 @@ class TrayFlyout(QWidget):
         for i in range(self.stack.count()):
             self.stack.widget(i).setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         target = self.stack.widget(index)
-        target.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-
+        target.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.stack.setCurrentIndex(index)
+        self.stack.updateGeometry()
 
         if animate and self.isVisible():
             eff = target.graphicsEffect()
@@ -1471,11 +1478,15 @@ class TrayFlyout(QWidget):
         res = self.device.set_brightness(val)
         self._handle_command_result(res, self.brightness_feedback, f"✓ Brightness set to {val}%")
 
+    def _on_ble_segmented_changed(self, index: int):
+        self._send_ble(index == 1)
+
     def _send_ble(self, enabled: bool):
         res = self.device.set_ble(enabled)
         label = "ON" if enabled else "OFF"
         self._handle_command_result(res, self.ble_feedback, f"✓ Bluetooth {label}")
         if res.get("success"):
+            self._ble_is_on = enabled
             self._update_ble_buttons_style(enabled)
 
     def _parse_get_idle(self, response: str) -> dict:
@@ -1595,24 +1606,14 @@ class TrayFlyout(QWidget):
 
     def _update_ble_buttons_style(self, ble_on: bool):
         c = self.theme_tokens
-        if ble_on:
-            self.btn_ble_on.setObjectName("primaryBtn")
-            self.btn_ble_on.setIcon(_get_icon("bluetooth", "#ffffff", size=15))
-            self.btn_ble_on.setIconSize(QSize(15, 15))
-            self.btn_ble_off.setObjectName("secondaryBtn")
-            self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", str(c["text_primary"]), size=15))
-            self.btn_ble_off.setIconSize(QSize(15, 15))
-        else:
-            self.btn_ble_on.setObjectName("secondaryBtn")
-            self.btn_ble_on.setIcon(_get_icon("bluetooth", str(c["text_primary"]), size=15))
-            self.btn_ble_on.setIconSize(QSize(15, 15))
-            self.btn_ble_off.setObjectName("primaryBtn")
-            self.btn_ble_off.setIcon(_get_icon("bluetooth_disabled", "#ffffff", size=15))
-            self.btn_ble_off.setIconSize(QSize(15, 15))
-        self.btn_ble_on.style().unpolish(self.btn_ble_on)
-        self.btn_ble_on.style().polish(self.btn_ble_on)
-        self.btn_ble_off.style().unpolish(self.btn_ble_off)
-        self.btn_ble_off.style().polish(self.btn_ble_off)
+        if hasattr(self, "ble_segmented"):
+            self.ble_segmented.blockSignals(True)
+            self.ble_segmented.setCurrentIndex(1 if ble_on else 0, animate=False)
+            self.ble_segmented.blockSignals(False)
+        if hasattr(self, "ble_icon_lbl"):
+            icon_name = "bluetooth" if ble_on else "bluetooth_disabled"
+            icon_color = str(c["accent"] if ble_on else c["text_muted"])
+            self.ble_icon_lbl.setPixmap(_get_icon(icon_name, icon_color, size=16).pixmap(QSize(16, 16)))
 
     def _handle_command_result(self, res: dict, feedback_label: QLabel, success_text: str):
         if res.get("success"):
@@ -1716,6 +1717,8 @@ class TrayFlyout(QWidget):
         try:
             self.setStyleSheet(get_flyout_stylesheet(self._light_theme, _arrow))
             self.mode_segmented.set_theme(self._light_theme)
+            if hasattr(self, "ble_segmented"):
+                self.ble_segmented.set_theme(self._light_theme)
             self.page_selector.set_theme(self._light_theme)
             self._update_theme_toggle_icon()
 
@@ -1723,21 +1726,25 @@ class TrayFlyout(QWidget):
             self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
             self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
             self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
-            self.btn_select_wallpaper.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
-            self.btn_select_preview.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
-            self.btn_open_log.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
-            self.btn_refresh_log.setIcon(_get_icon("refresh", str(c["text_primary"]), size=15))
-            self.btn_idle.setIcon(_get_icon("bedtime", str(c["text_secondary"]), size=15))
-            self.btn_wake.setIcon(_get_icon("light_mode", str(c["text_secondary"]), size=15))
-            self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["warning_text"]), size=15))
-            self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["success_text"]), size=15))
-            self.btn_restart.setIcon(_get_icon("restart_alt", str(c["warning_text"]), size=15))
-            self.btn_format.setIcon(_get_icon("delete_forever", str(c["danger_text"]), size=15))
-            self.btn_update_language.setIcon(_get_icon("download", str(c["text_primary"]), size=15))
-            self.btn_buzzer_on.setIcon(_get_icon("notifications", str(c["text_primary"]), size=15))
-            self.btn_buzzer_off.setIcon(_get_icon("notifications_off", str(c["text_primary"]), size=15))
-            self.btn_ble_change_pin.setIcon(_get_icon("key", str(c["text_primary"]), size=15))
-            self.btn_ble_reset_pin.setIcon(_get_icon("lock_reset", str(c["text_primary"]), size=15))
+            for btn, icon_name, col in (
+                (self.btn_select_wallpaper, "folder_open", c["text_primary"]),
+                (self.btn_select_preview, "folder_open", c["text_primary"]),
+                (self.btn_open_log, "folder_open", c["text_primary"]),
+                (self.btn_refresh_log, "refresh", c["text_primary"]),
+                (self.btn_idle, "bedtime", c["text_secondary"]),
+                (self.btn_wake, "light_mode", c["text_secondary"]),
+                (self.btn_quick_wait, "hourglass_top", c["warning_text"]),
+                (self.btn_quick_pass, "check_circle", c["success_text"]),
+                (self.btn_restart, "restart_alt", c["warning_text"]),
+                (self.btn_format, "delete_forever", c["danger_text"]),
+                (self.btn_update_language, "download", c["text_primary"]),
+                (self.btn_buzzer_on, "notifications", c["text_primary"]),
+                (self.btn_buzzer_off, "notifications_off", c["text_primary"]),
+                (self.btn_ble_change_pin, "key", c["text_primary"]),
+                (self.btn_ble_reset_pin, "lock_reset", c["text_primary"]),
+            ):
+                btn.setIcon(_get_icon(icon_name, str(col), size=16))
+                btn.setIconSize(QSize(16, 16))
             self._update_ble_buttons_style(getattr(self, "_ble_is_on", False))
             if hasattr(self, "_wall_title"):
                 self._wall_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")

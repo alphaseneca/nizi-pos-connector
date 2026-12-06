@@ -112,6 +112,17 @@ class TestAllPagesQA(unittest.TestCase):
         self.flyout._send_timeout()
         self.dev.set_timeout.assert_called_with(180000, 15000)
 
+        # Single BLE segmented toggle keeps Bluetooth card & PIN controls visible in both states
+        self.dev.set_ble = MagicMock(return_value={"success": True})
+        self.flyout.ble_segmented.setCurrentIndex(1, animate=False)
+        self.dev.set_ble.assert_called_with(True)
+        self.assertFalse(self.flyout.btn_ble_change_pin.isHidden())
+        self.assertFalse(self.flyout.btn_ble_reset_pin.isHidden())
+        self.flyout.ble_segmented.setCurrentIndex(0, animate=False)
+        self.dev.set_ble.assert_called_with(False)
+        self.assertFalse(self.flyout.btn_ble_change_pin.isHidden())
+        self.assertFalse(self.flyout.btn_ble_reset_pin.isHidden())
+
     def test_page_2_upload_images(self):
         """Page 2: Upload Images controls and validation."""
         self.flyout.page_selector.setCurrentIndex(2)
