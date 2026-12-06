@@ -17,6 +17,7 @@ from PyQt6.QtCore import (
 from PyQt6.QtGui import (
     QColor,
     QFont,
+    QFontMetricsF,
     QGuiApplication,
     QIcon,
     QIconEngine,
@@ -35,6 +36,8 @@ from PyQt6.QtWidgets import (
     QProgressDialog,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
@@ -147,6 +150,89 @@ def tint_icon(asset_rel_path: str, color_hex: Optional[str] = None, size: int = 
     painter.end()
     tinted.setDevicePixelRatio(scale)
     return QIcon(tinted)
+
+
+class CenteredPushButton(QPushButton):
+    """QPushButton that centers icon and text optically along the same horizontal axis."""
+
+    def paintEvent(self, event):
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+
+        cr = self.style().subElementRect(
+            QStyle.SubElement.SE_PushButtonContents, opt, self
+        )
+        if cr.isEmpty():
+            cr = self.rect()
+
+        icon = QIcon(opt.icon)
+        text = opt.text
+        icon_size = QSize(opt.iconSize)
+
+        # Let QStyle draw the full stylesheet background, border, hover, and pressed bezel
+        opt.icon = QIcon()
+        opt.text = ""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.style().drawControl(QStyle.ControlElement.CE_PushButton, opt, painter, self)
+
+        has_icon = (
+            not icon.isNull() and icon_size.isValid() and not icon_size.isEmpty()
+        )
+        disp_text = (
+            text.replace("&&", "\x00").replace("&", "").replace("\x00", "&")
+            if text
+            else ""
+        )
+        fm = QFontMetricsF(self.font())
+        text_w = fm.horizontalAdvance(disp_text) if disp_text else 0.0
+        icon_w = icon_size.width() if has_icon else 0
+        icon_h = icon_size.height() if has_icon else 0
+        gap = 5 if (has_icon and disp_text) else 0
+        total_w = icon_w + gap + text_w
+
+        start_x = max(float(cr.x()), cr.x() + (cr.width() - total_w) / 2.0)
+        center_y = cr.y() + cr.height() / 2.0
+
+        if has_icon:
+            ix = round(start_x)
+            iy = round(center_y - icon_h / 2.0)
+            mode = (
+                QIcon.Mode.Normal
+                if (opt.state & QStyle.StateFlag.State_Enabled)
+                else QIcon.Mode.Disabled
+            )
+            state = (
+                QIcon.State.On
+                if (opt.state & QStyle.StateFlag.State_On)
+                else QIcon.State.Off
+            )
+            icon.paint(
+                painter,
+                QRect(ix, iy, icon_w, icon_h),
+                Qt.AlignmentFlag.AlignCenter,
+                mode,
+                state,
+            )
+
+        if text:
+            text_x = start_x + icon_w + gap
+            # Align visual cap-height center to button center rather than raw ascent+descent box
+            dy = -((fm.ascent() - fm.descent()) - fm.capHeight()) / 2.0
+            opt.text = text
+            opt.iconSize = QSize(0, 0)
+            pad_x = 6
+            opt.rect = QRect(
+                round(text_x - pad_x),
+                round(cr.y() + dy),
+                round(text_w + pad_x * 2),
+                cr.height(),
+            )
+            self.style().drawControl(
+                QStyle.ControlElement.CE_PushButtonLabel, opt, painter, self
+            )
+
+        painter.end()
 
 
 def make_hairline_divider() -> QFrame:
@@ -364,7 +450,7 @@ class SwiftTabBar(QWidget):
         grid.setSpacing(4)
 
         for idx, (full_title, short_label, icon_name) in enumerate(self._tabs):
-            btn = QPushButton(short_label)
+            btn = CenteredPushButton(short_label)
             btn.setToolTip(full_title)
             btn.setCheckable(True)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -476,13 +562,13 @@ class ModernPromptDialog(QDialog):
         info_lbl.setWordWrap(True)
         info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9.5pt; line-height: 1.4;")
 
-        yes_btn = QPushButton(yes_text)
+        yes_btn = CenteredPushButton(yes_text)
         yes_btn.setObjectName("yesBtn")
         yes_btn.setFixedHeight(36)
         yes_btn.setMinimumWidth(88)
         yes_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        no_btn = QPushButton(no_text)
+        no_btn = CenteredPushButton(no_text)
         no_btn.setObjectName("noBtn")
         no_btn.setFixedHeight(36)
         no_btn.setMinimumWidth(80)
@@ -630,13 +716,13 @@ class BleChangePinDialog(QDialog):
         card_layout.addWidget(self.old_pin_input)
         card_layout.addWidget(self.new_pin_input)
 
-        change_btn = QPushButton("Change")
+        change_btn = CenteredPushButton("Change")
         change_btn.setObjectName("yesBtn")
         change_btn.setFixedHeight(36)
         change_btn.setMinimumWidth(88)
         change_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        cancel_btn = QPushButton("Cancel")
+        cancel_btn = CenteredPushButton("Cancel")
         cancel_btn.setObjectName("noBtn")
         cancel_btn.setFixedHeight(36)
         cancel_btn.setMinimumWidth(80)
@@ -756,13 +842,13 @@ class CustomApiKeyDialog(QDialog):
         self.error_lbl.hide()
         card_layout.addWidget(self.error_lbl)
 
-        save_btn = QPushButton("Save Key")
+        save_btn = CenteredPushButton("Save Key")
         save_btn.setObjectName("saveBtn")
         save_btn.setFixedHeight(36)
         save_btn.setMinimumWidth(96)
         save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-        cancel_btn = QPushButton("Cancel")
+        cancel_btn = CenteredPushButton("Cancel")
         cancel_btn.setObjectName("cancelBtn")
         cancel_btn.setFixedHeight(36)
         cancel_btn.setMinimumWidth(80)
@@ -905,21 +991,21 @@ class SettingsDialog(QDialog):
         key_primary_row = QHBoxLayout()
         key_primary_row.setSpacing(8)
 
-        self.btn_copy_key = QPushButton("Copy Key")
+        self.btn_copy_key = CenteredPushButton("Copy Key")
         self.btn_copy_key.setObjectName("tonalActionBtn")
         self.btn_copy_key.setFixedHeight(34)
         self.btn_copy_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=15))
-        self.btn_copy_key.setIconSize(QSize(15, 15))
+        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=16))
+        self.btn_copy_key.setIconSize(QSize(16, 16))
         self.btn_copy_key.clicked.connect(self._copy_key)
         key_primary_row.addWidget(self.btn_copy_key, 1)
 
-        self.btn_regenerate_key = QPushButton("Regenerate Key")
+        self.btn_regenerate_key = CenteredPushButton("Regenerate Key")
         self.btn_regenerate_key.setObjectName("actionBtn")
         self.btn_regenerate_key.setFixedHeight(34)
         self.btn_regenerate_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=15))
-        self.btn_regenerate_key.setIconSize(QSize(15, 15))
+        self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=16))
+        self.btn_regenerate_key.setIconSize(QSize(16, 16))
         self.btn_regenerate_key.clicked.connect(self._regenerate_key)
         key_primary_row.addWidget(self.btn_regenerate_key, 1)
 
@@ -944,7 +1030,7 @@ class SettingsDialog(QDialog):
         legacy_btn_row = QHBoxLayout()
         legacy_btn_row.setSpacing(8)
 
-        self.btn_set_custom_key = QPushButton("Set Custom Key...")
+        self.btn_set_custom_key = CenteredPushButton("Set Custom Key...")
         self.btn_set_custom_key.setObjectName("subtleActionBtn")
         self.btn_set_custom_key.setIcon(tint_icon("icons/key.svg", colors["text_secondary"], size=14))
         self.btn_set_custom_key.setIconSize(QSize(14, 14))
@@ -954,7 +1040,7 @@ class SettingsDialog(QDialog):
         self.btn_set_custom_key.clicked.connect(self._set_custom_key)
         legacy_btn_row.addWidget(self.btn_set_custom_key)
 
-        self.btn_revert_auto_key = QPushButton("Revert to Auto Key")
+        self.btn_revert_auto_key = CenteredPushButton("Revert to Auto Key")
         self.btn_revert_auto_key.setObjectName("subtleActionBtn")
         self.btn_revert_auto_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=14))
         self.btn_revert_auto_key.setIconSize(QSize(14, 14))
@@ -1003,7 +1089,7 @@ class SettingsDialog(QDialog):
         self.new_origin_input.returnPressed.connect(self._add_origin)
         add_origin_row.addWidget(self.new_origin_input, 1)
 
-        self.btn_add_origin = QPushButton("Add")
+        self.btn_add_origin = CenteredPushButton("Add")
         self.btn_add_origin.setObjectName("tonalActionBtn")
         self.btn_add_origin.setFixedHeight(34)
         self.btn_add_origin.setMinimumWidth(74)
@@ -1028,7 +1114,7 @@ class SettingsDialog(QDialog):
         remove_row = QHBoxLayout()
         remove_row.setSpacing(8)
         remove_row.addStretch()
-        self.btn_remove_origin = QPushButton("Remove Selected")
+        self.btn_remove_origin = CenteredPushButton("Remove Selected")
         self.btn_remove_origin.setObjectName("actionBtn")
         self.btn_remove_origin.setFixedHeight(32)
         self.btn_remove_origin.setMinimumWidth(132)
@@ -1046,7 +1132,7 @@ class SettingsDialog(QDialog):
         btn_row.setSpacing(10)
         btn_row.addStretch()
 
-        self.btn_cancel = QPushButton("Cancel")
+        self.btn_cancel = CenteredPushButton("Cancel")
         self.btn_cancel.setObjectName("cancelBtn")
         self.btn_cancel.setFixedHeight(36)
         self.btn_cancel.setMinimumWidth(84)
@@ -1054,7 +1140,7 @@ class SettingsDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
         btn_row.addWidget(self.btn_cancel)
 
-        self.btn_save = QPushButton("Save Changes")
+        self.btn_save = CenteredPushButton("Save Changes")
         self.btn_save.setObjectName("saveBtn")
         self.btn_save.setFixedHeight(36)
         self.btn_save.setMinimumWidth(118)

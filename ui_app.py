@@ -49,6 +49,7 @@ from config import APP_NAME, APP_VERSION
 from ota.firmware_api import build_update_url, extract_model_code, get_languages
 from theme_support import get_flyout_stylesheet, get_theme_tokens, prefers_light_theme
 from ui_components import (
+    CenteredPushButton,
     InsetGroupedCard,
     SwiftSegmentedControl,
     SwiftTabBar,
@@ -61,7 +62,7 @@ from ui_components import (
 logger = logging.getLogger(__name__)
 
 
-def _get_icon(name: str, color_hex: str | None = None, size: int = 15) -> QIcon:
+def _get_icon(name: str, color_hex: str | None = None, size: int = 16) -> QIcon:
     """Resolve and return a monochrome tinted QIcon for a Material SVG asset."""
     filename = f"icons/{name}.svg" if not name.endswith(".svg") else f"icons/{name}"
     if color_hex is None:
@@ -225,7 +226,7 @@ class TrayFlyout(QWidget):
         version_lbl.setObjectName("versionLabel")
         header_layout.addWidget(version_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        self.btn_theme_toggle = QPushButton()
+        self.btn_theme_toggle = CenteredPushButton()
         self.btn_theme_toggle.setObjectName("themeToggleBtn")
         self.btn_theme_toggle.setFixedSize(28, 24)
         self.btn_theme_toggle.setIconSize(QSize(14, 14))
@@ -295,9 +296,9 @@ class TrayFlyout(QWidget):
 
         conn_top.addLayout(status_text_col, 1)
 
-        self.btn_action = QPushButton("Connect Now")
-        self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=15))
-        self.btn_action.setIconSize(QSize(15, 15))
+        self.btn_action = CenteredPushButton("Connect Now")
+        self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=16))
+        self.btn_action.setIconSize(QSize(16, 16))
         self.btn_action.setObjectName("connectBtn")
         self.btn_action.setFixedHeight(32)
         self.btn_action.setMinimumWidth(118)
@@ -319,7 +320,7 @@ class TrayFlyout(QWidget):
         )
         banner_layout.addWidget(self.update_available_label, 1)
 
-        self.btn_update_firmware = QPushButton("Open Update Page")
+        self.btn_update_firmware = CenteredPushButton("Open Update Page")
         self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
         self.btn_update_firmware.setIconSize(QSize(14, 14))
         self.btn_update_firmware.setObjectName("warningBtn")
@@ -362,7 +363,7 @@ class TrayFlyout(QWidget):
         port_header.addWidget(self._make_field_label("Serial Port"))
         port_header.addStretch()
 
-        self.btn_rescan = QPushButton("Rescan")
+        self.btn_rescan = CenteredPushButton("Rescan")
         self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
         self.btn_rescan.setIconSize(QSize(14, 14))
         self.btn_rescan.setObjectName("ghostBtn")
@@ -429,7 +430,7 @@ class TrayFlyout(QWidget):
         footer_layout = QHBoxLayout()
         footer_layout.setContentsMargins(0, 0, 0, 0)
 
-        self.btn_settings = QPushButton("Settings")
+        self.btn_settings = CenteredPushButton("Settings")
         self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
         self.btn_settings.setIconSize(QSize(14, 14))
         self.btn_settings.setObjectName("ghostBtn")
@@ -439,7 +440,7 @@ class TrayFlyout(QWidget):
 
         footer_layout.addStretch()
 
-        self.btn_quit = QPushButton("Quit")
+        self.btn_quit = CenteredPushButton("Quit")
         self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
         self.btn_quit.setIconSize(QSize(14, 14))
         self.btn_quit.setObjectName("ghostBtn")
@@ -453,7 +454,7 @@ class TrayFlyout(QWidget):
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             if not btn.icon().isNull() and btn not in (self.btn_settings, self.btn_quit, self.btn_rescan, self.btn_theme_toggle) and not btn.objectName().startswith("tab") and btn.parent() is not self.page_selector:
-                btn.setIconSize(QSize(15, 15))
+                btn.setIconSize(QSize(16, 16))
 
         scroll_content.installEventFilter(self)
         card.installEventFilter(self)
@@ -501,7 +502,7 @@ class TrayFlyout(QWidget):
         self._on_status_type_change(self.status_type.currentText())
 
         cl.addSpacing(4)
-        self.btn_send_status = QPushButton("Send")
+        self.btn_send_status = CenteredPushButton("Send")
         self.btn_send_status.setIcon(_get_icon("send", "#ffffff"))
         self.btn_send_status.setObjectName("primaryBtn")
         self.btn_send_status.setFixedHeight(34)
@@ -543,7 +544,7 @@ class TrayFlyout(QWidget):
         cl.addWidget(self.qr_payload)
 
         cl.addSpacing(4)
-        self.btn_send_qr = QPushButton("Send")
+        self.btn_send_qr = CenteredPushButton("Send")
         self.btn_send_qr.setIcon(_get_icon("send", "#ffffff"))
         self.btn_send_qr.setObjectName("primaryBtn")
         self.btn_send_qr.setFixedHeight(34)
@@ -585,7 +586,7 @@ class TrayFlyout(QWidget):
         cl.addWidget(self.text_msg)
 
         cl.addSpacing(4)
-        self.btn_send_text = QPushButton("Send")
+        self.btn_send_text = CenteredPushButton("Send")
         self.btn_send_text.setIcon(_get_icon("send", "#ffffff"))
         self.btn_send_text.setObjectName("primaryBtn")
         self.btn_send_text.setFixedHeight(34)
@@ -646,7 +647,7 @@ class TrayFlyout(QWidget):
         self.wallpaper_label.setWordWrap(True)
         wall_picker_col.addWidget(self.wallpaper_label)
 
-        self.btn_select_wallpaper = QPushButton("Browse Wallpaper…")
+        self.btn_select_wallpaper = CenteredPushButton("Browse Wallpaper…")
         self.btn_select_wallpaper.setIcon(_get_icon("folder_open", str(c["text_primary"])))
         self.btn_select_wallpaper.setObjectName("secondaryBtn")
         self.btn_select_wallpaper.setFixedHeight(32)
@@ -662,7 +663,7 @@ class TrayFlyout(QWidget):
         self.wallpaper_size.addItems(["B30/B31 — 2.8 inch (240×320)", "B32/B33 — 3.5 inch (320×480)"])
         wall_card_layout.addWidget(self.wallpaper_size)
 
-        self.btn_upload_wallpaper = QPushButton("Save Wallpaper to Device")
+        self.btn_upload_wallpaper = CenteredPushButton("Save Wallpaper to Device")
         self.btn_upload_wallpaper.setIcon(_get_icon("download", "#ffffff"))
         self.btn_upload_wallpaper.setObjectName("primaryBtn")
         self.btn_upload_wallpaper.setFixedHeight(34)
@@ -705,7 +706,7 @@ class TrayFlyout(QWidget):
         self.preview_label.setWordWrap(True)
         temp_picker_col.addWidget(self.preview_label)
 
-        self.btn_select_preview = QPushButton("Browse Preview Image…")
+        self.btn_select_preview = CenteredPushButton("Browse Preview Image…")
         self.btn_select_preview.setIcon(_get_icon("folder_open", str(c["text_primary"])))
         self.btn_select_preview.setObjectName("secondaryBtn")
         self.btn_select_preview.setFixedHeight(32)
@@ -721,7 +722,7 @@ class TrayFlyout(QWidget):
         self.preview_size.addItems(["B30/B31 — 2.8 inch (240×320)", "B32/B33 — 3.5 inch (320×480)"])
         temp_card_layout.addWidget(self.preview_size)
 
-        self.btn_upload_preview = QPushButton("Show Preview on Device")
+        self.btn_upload_preview = CenteredPushButton("Show Preview on Device")
         self.btn_upload_preview.setIcon(_get_icon("send", "#ffffff"))
         self.btn_upload_preview.setObjectName("primaryBtn")
         self.btn_upload_preview.setFixedHeight(34)
@@ -823,7 +824,7 @@ class TrayFlyout(QWidget):
         cl.addWidget(self.idle_fields_container)
 
         cl.addSpacing(4)
-        self.btn_set_idle = QPushButton("Set Idle Mode")
+        self.btn_set_idle = CenteredPushButton("Set Idle Mode")
         self.btn_set_idle.setIcon(_get_icon("bedtime", "#ffffff"))
         self.btn_set_idle.setObjectName("primaryBtn")
         self.btn_set_idle.setFixedHeight(34)
@@ -913,7 +914,7 @@ class TrayFlyout(QWidget):
         self.timeout_pf = QLineEdit("20")
         tl.addWidget(self.timeout_pf)
 
-        self.btn_set_timeout = QPushButton("Set Timeouts")
+        self.btn_set_timeout = CenteredPushButton("Set Timeouts")
         self.btn_set_timeout.setIcon(_get_icon("hourglass_top", "#ffffff"))
         self.btn_set_timeout.setObjectName("primaryBtn")
         self.btn_set_timeout.setFixedHeight(34)
@@ -956,7 +957,7 @@ class TrayFlyout(QWidget):
 
         ble_pin_row = QHBoxLayout()
         ble_pin_row.setSpacing(8)
-        self.btn_ble_change_pin = QPushButton("Change PIN")
+        self.btn_ble_change_pin = CenteredPushButton("Change PIN")
         self.btn_ble_change_pin.setIcon(_get_icon("key", str(c["text_primary"])))
         self.btn_ble_change_pin.setIconSize(QSize(16, 16))
         self.btn_ble_change_pin.setObjectName("secondaryBtn")
@@ -964,7 +965,7 @@ class TrayFlyout(QWidget):
         self.btn_ble_change_pin.clicked.connect(self._show_change_pin_dialog)
         ble_pin_row.addWidget(self.btn_ble_change_pin)
 
-        self.btn_ble_reset_pin = QPushButton("Reset PIN")
+        self.btn_ble_reset_pin = CenteredPushButton("Reset PIN")
         self.btn_ble_reset_pin.setIcon(_get_icon("lock_reset", str(c["text_primary"])))
         self.btn_ble_reset_pin.setIconSize(QSize(16, 16))
         self.btn_ble_reset_pin.setObjectName("secondaryBtn")
@@ -995,7 +996,7 @@ class TrayFlyout(QWidget):
         self.language_dropdown.setEnabled(False)
         ll.addWidget(self.language_dropdown)
 
-        self.btn_update_language = QPushButton("Download Language Firmware")
+        self.btn_update_language = CenteredPushButton("Download Language Firmware")
         self.btn_update_language.setIcon(_get_icon("download", str(c["text_primary"])))
         self.btn_update_language.setObjectName("secondaryBtn")
         self.btn_update_language.setFixedHeight(32)
@@ -1016,14 +1017,14 @@ class TrayFlyout(QWidget):
 
         buzzer_row = QHBoxLayout()
         buzzer_row.setSpacing(8)
-        self.btn_buzzer_on = QPushButton("Enable")
+        self.btn_buzzer_on = CenteredPushButton("Enable")
         self.btn_buzzer_on.setIcon(_get_icon("notifications", str(c["text_primary"])))
         self.btn_buzzer_on.setObjectName("secondaryBtn")
         self.btn_buzzer_on.setFixedHeight(32)
         self.btn_buzzer_on.clicked.connect(self._send_buzzer_on)
         buzzer_row.addWidget(self.btn_buzzer_on)
 
-        self.btn_buzzer_off = QPushButton("Disable")
+        self.btn_buzzer_off = CenteredPushButton("Disable")
         self.btn_buzzer_off.setIcon(_get_icon("notifications_off", str(c["text_primary"])))
         self.btn_buzzer_off.setObjectName("secondaryBtn")
         self.btn_buzzer_off.setFixedHeight(32)
@@ -1049,14 +1050,14 @@ class TrayFlyout(QWidget):
 
         log_btn_row = QHBoxLayout()
         log_btn_row.setSpacing(8)
-        self.btn_open_log = QPushButton("Open Log File")
+        self.btn_open_log = CenteredPushButton("Open Log File")
         self.btn_open_log.setIcon(_get_icon("folder_open", str(c["text_primary"])))
         self.btn_open_log.setObjectName("secondaryBtn")
         self.btn_open_log.setFixedHeight(32)
         self.btn_open_log.clicked.connect(self._open_log_file)
         log_btn_row.addWidget(self.btn_open_log)
 
-        self.btn_refresh_log = QPushButton("Refresh Logs")
+        self.btn_refresh_log = CenteredPushButton("Refresh Logs")
         self.btn_refresh_log.setIcon(_get_icon("refresh", str(c["text_primary"])))
         self.btn_refresh_log.setObjectName("secondaryBtn")
         self.btn_refresh_log.setFixedHeight(32)
@@ -1090,28 +1091,28 @@ class TrayFlyout(QWidget):
         grid = QGridLayout()
         grid.setSpacing(8)
 
-        self.btn_idle = QPushButton("IDLE")
+        self.btn_idle = CenteredPushButton("IDLE")
         self.btn_idle.setIcon(_get_icon("bedtime", str(c["text_secondary"])))
         self.btn_idle.setObjectName("secondaryBtn")
         self.btn_idle.setFixedHeight(34)
         self.btn_idle.clicked.connect(self._quick_send_idle)
         grid.addWidget(self.btn_idle, 0, 0)
 
-        self.btn_wake = QPushButton("WAKE")
+        self.btn_wake = CenteredPushButton("WAKE")
         self.btn_wake.setIcon(_get_icon("light_mode", str(c["text_secondary"])))
         self.btn_wake.setObjectName("secondaryBtn")
         self.btn_wake.setFixedHeight(34)
         self.btn_wake.clicked.connect(self._quick_send_wake)
         grid.addWidget(self.btn_wake, 0, 1)
 
-        self.btn_quick_wait = QPushButton("WAIT")
+        self.btn_quick_wait = CenteredPushButton("WAIT")
         self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["warning_text"])))
         self.btn_quick_wait.setObjectName("secondaryBtn")
         self.btn_quick_wait.setFixedHeight(34)
         self.btn_quick_wait.clicked.connect(self._quick_send_wait)
         grid.addWidget(self.btn_quick_wait, 1, 0)
 
-        self.btn_quick_pass = QPushButton("PASS")
+        self.btn_quick_pass = CenteredPushButton("PASS")
         self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["success_text"])))
         self.btn_quick_pass.setObjectName("secondaryBtn")
         self.btn_quick_pass.setFixedHeight(34)
@@ -1120,7 +1121,7 @@ class TrayFlyout(QWidget):
 
         al.addLayout(grid)
 
-        self.btn_quick_qr = QPushButton("Send QR")
+        self.btn_quick_qr = CenteredPushButton("Send QR")
         self.btn_quick_qr.setIcon(_get_icon("qr_code_2", "#ffffff"))
         self.btn_quick_qr.setObjectName("primaryBtn")
         self.btn_quick_qr.setFixedHeight(36)
@@ -1141,14 +1142,14 @@ class TrayFlyout(QWidget):
 
         row3 = QHBoxLayout()
         row3.setSpacing(8)
-        self.btn_restart = QPushButton("RESTART")
+        self.btn_restart = CenteredPushButton("RESTART")
         self.btn_restart.setIcon(_get_icon("restart_alt", str(c["warning_text"])))
         self.btn_restart.setObjectName("warningBtn")
         self.btn_restart.setFixedHeight(34)
         self.btn_restart.clicked.connect(self._quick_send_restart)
         row3.addWidget(self.btn_restart)
 
-        self.btn_format = QPushButton("FORMAT")
+        self.btn_format = CenteredPushButton("FORMAT")
         self.btn_format.setIcon(_get_icon("delete_forever", str(c["danger_text"])))
         self.btn_format.setObjectName("dangerBtn")
         self.btn_format.setFixedHeight(34)
@@ -1766,10 +1767,10 @@ class TrayFlyout(QWidget):
             f"color: {c['warning_text']}; font-size: 8.5pt; font-weight: 600; background: transparent;"
         )
         if connected:
-            self.btn_action.setIcon(_get_icon("power_settings_new", str(c["text_primary"]), size=15))
+            self.btn_action.setIcon(_get_icon("power_settings_new", str(c["text_primary"]), size=16))
         else:
-            self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=15))
-        self.btn_action.setIconSize(QSize(15, 15))
+            self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=16))
+        self.btn_action.setIconSize(QSize(16, 16))
 
     def _apply_device_screen_profile(self):
         device_id = (getattr(self.device, "device_id", None) or "").upper().replace("_", "")
@@ -1842,8 +1843,8 @@ class TrayFlyout(QWidget):
                 self.btn_update_firmware.setVisible(False)
 
             self.btn_action.setText("Disconnect")
-            self.btn_action.setIcon(_get_icon("power_settings_new", str(c["text_primary"]), size=15))
-            self.btn_action.setIconSize(QSize(15, 15))
+            self.btn_action.setIcon(_get_icon("power_settings_new", str(c["text_primary"]), size=16))
+            self.btn_action.setIconSize(QSize(16, 16))
             self.btn_action.setObjectName("disconnectBtn")
             self.btn_action.setStyleSheet("")
             self.btn_action.style().unpolish(self.btn_action)
@@ -1873,8 +1874,8 @@ class TrayFlyout(QWidget):
             self.update_available_label.setVisible(False)
             self.btn_update_firmware.setVisible(False)
             self.btn_action.setText("Connect Now")
-            self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=15))
-            self.btn_action.setIconSize(QSize(15, 15))
+            self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=16))
+            self.btn_action.setIconSize(QSize(16, 16))
             self.btn_action.setObjectName("connectBtn")
             self.btn_action.setStyleSheet("")
             self.btn_action.style().unpolish(self.btn_action)

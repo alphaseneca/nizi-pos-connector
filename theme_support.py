@@ -432,13 +432,13 @@ QTextEdit:focus {{ border: 1.5px solid {c['accent']}; }}
 
 QPushButton#primaryBtn, QPushButton#connectBtn {{
     font-size: 9.5pt;
-    padding: 7px 14px;
+    padding: 0px 14px;
     background-color: {c['accent']};
     color: #ffffff;
     border: none;
     border-radius: {c['border_radius_md']};
     font-weight: 600;
-    min-height: 20px;
+    min-height: 30px;
 }}
 QPushButton#primaryBtn:hover, QPushButton#connectBtn:hover {{ background-color: {c['accent_bright']}; }}
 QPushButton#primaryBtn:pressed, QPushButton#connectBtn:pressed {{ background-color: {c['accent_pressed']}; }}
@@ -450,13 +450,13 @@ QPushButton#primaryBtn:disabled, QPushButton#connectBtn:disabled {{
 
 QPushButton#secondaryBtn, QPushButton#disconnectBtn {{
     font-size: 9.5pt;
-    padding: 7px 14px;
+    padding: 0px 14px;
     background-color: {c['secondary_bg']};
     color: {c['text_primary']};
     border: 1px solid {c['border']};
     border-radius: {c['border_radius_md']};
     font-weight: 500;
-    min-height: 20px;
+    min-height: 30px;
 }}
 QPushButton#secondaryBtn:hover, QPushButton#disconnectBtn:hover {{
     background-color: {c['secondary_hover_bg']};
@@ -483,48 +483,49 @@ QPushButton#themeToggleBtn:hover {{
 
 QPushButton#tonalBtn {{
     font-size: 9.5pt;
-    padding: 7px 14px;
+    padding: 0px 14px;
     background-color: {c['accent_tint_bg']};
     color: {c['accent']};
     border: 1px solid {c['accent_tint_border']};
     border-radius: {c['border_radius_md']};
     font-weight: 600;
-    min-height: 20px;
+    min-height: 30px;
 }}
 QPushButton#tonalBtn:hover {{ background-color: {c['selection_bg']}; }}
 
 QPushButton#dangerBtn {{
     font-size: 9.5pt;
-    padding: 7px 14px;
+    padding: 0px 14px;
     background-color: {c['danger_bg']};
     color: {c['danger_text']};
     border: 1px solid {c['danger_border']};
     border-radius: {c['border_radius_md']};
     font-weight: 600;
-    min-height: 20px;
+    min-height: 30px;
 }}
 QPushButton#dangerBtn:hover {{ background-color: {c['danger_hover_bg']}; }}
 
 QPushButton#warningBtn {{
     font-size: 9.5pt;
-    padding: 7px 14px;
+    padding: 0px 14px;
     background-color: {c['warning_bg']};
     color: {c['warning_text']};
     border: 1px solid {c['warning_border']};
     border-radius: {c['border_radius_md']};
     font-weight: 600;
-    min-height: 20px;
+    min-height: 26px;
 }}
 QPushButton#warningBtn:hover {{ background-color: {c['warning_hover_bg']}; }}
 
 QPushButton#ghostBtn {{
     font-size: 9pt;
     font-weight: 500;
-    padding: 5px 10px;
+    padding: 0px 10px;
     background: transparent;
     color: {c['ghost_text']};
     border: none;
     border-radius: {c['border_radius_sm']};
+    min-height: 26px;
 }}
 QPushButton#ghostBtn:hover {{
     background-color: {c['ghost_hover_bg']};
