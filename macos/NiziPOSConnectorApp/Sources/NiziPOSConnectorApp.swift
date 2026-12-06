@@ -292,18 +292,18 @@ struct ConnectorPanelView: View {
                                             selectedTab = tab
                                         }
                                     } label: {
-                                        HStack(spacing: 4) {
+                                        HStack(spacing: 5) {
                                             Image(systemName: tab.sfSymbol)
-                                                .font(.system(size: 11, weight: .semibold))
+                                                .font(.system(size: 12, weight: .semibold))
                                                 .foregroundStyle(active ? BrandTheme.red : .secondary)
-                                                .frame(width: 14)
+                                                .frame(width: 15)
                                             Text(tab.shortTitle)
-                                                .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                                                .font(.system(size: 12.5, weight: active ? .semibold : .medium))
                                                 .foregroundStyle(active ? .primary : .secondary)
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 6)
+                                        .padding(.vertical, 7)
                                         .background {
                                             if active {
                                                 RoundedRectangle(cornerRadius: 7, style: .continuous)

@@ -455,7 +455,7 @@ class SwiftTabBar(QWidget):
             btn.setCheckable(True)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setFixedHeight(28)
+            btn.setFixedHeight(32)
             btn.clicked.connect(lambda _checked=False, i=idx: self.setCurrentIndex(i))
             row = 0 if idx < 4 else 1
             col = idx if idx < 4 else idx - 4
@@ -504,19 +504,19 @@ class SwiftTabBar(QWidget):
             btn.setChecked(active)
             icon_name = self._tabs[idx][2]
             icon_color = c["accent"] if active else c["text_muted"]
-            btn.setIcon(tint_icon(f"icons/{icon_name}.svg", icon_color, size=14))
-            btn.setIconSize(QSize(14, 14))
+            btn.setIcon(tint_icon(f"icons/{icon_name}.svg", icon_color, size=16))
+            btn.setIconSize(QSize(16, 16))
             if active:
                 btn.setStyleSheet(
                     f"QPushButton {{ background-color: {c['segmented_thumb']}; color: {c['text_primary']}; "
-                    f"border: 1px solid {c['border']}; border-radius: 7px; font-size: 8.5pt; "
-                    f"font-weight: 600; padding: 0px 8px; }}"
+                    f"border: 1px solid {c['border']}; border-radius: 7px; font-size: 9.5pt; "
+                    f"font-weight: 600; padding: 0px 6px; }}"
                 )
             else:
                 btn.setStyleSheet(
                     f"QPushButton {{ background: transparent; color: {c['text_muted']}; "
-                    f"border: 1px solid transparent; border-radius: 7px; font-size: 8.5pt; "
-                    f"font-weight: 500; padding: 0px 8px; }} "
+                    f"border: 1px solid transparent; border-radius: 7px; font-size: 9.5pt; "
+                    f"font-weight: 500; padding: 0px 6px; }} "
                     f"QPushButton:hover {{ color: {c['text_primary']}; background-color: {c['tab_hover_bg']}; }}"
                 )
 
