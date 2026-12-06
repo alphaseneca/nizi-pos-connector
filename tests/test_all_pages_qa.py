@@ -125,6 +125,24 @@ class TestAllPagesQA(unittest.TestCase):
         self.assertFalse(self.flyout.btn_upload_wallpaper.isEnabled())
         self.assertFalse(self.flyout.btn_upload_preview.isEnabled())
 
+        # Selecting valid images renders thumbnail previews and enables upload buttons
+        import tempfile
+        from PIL import Image
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tf:
+            img_path = tf.name
+        try:
+            Image.new("RGB", (64, 64), (239, 68, 68)).save(img_path, "JPEG")
+            self.dev._connected = True
+            with patch("PyQt6.QtWidgets.QFileDialog.getOpenFileName", return_value=(img_path, "")):
+                self.flyout._select_wallpaper()
+                self.flyout._select_preview_image()
+            self.assertTrue(self.flyout.btn_upload_wallpaper.isEnabled())
+            self.assertTrue(self.flyout.btn_upload_preview.isEnabled())
+            self.assertIsNotNone(self.flyout.wallpaper_preview.pixmap())
+            self.assertIsNotNone(self.flyout.preview_image_preview.pixmap())
+        finally:
+            Path(img_path).unlink(missing_ok=True)
+
     def test_page_3_status_screen(self):
         """Page 3: Status Screen preset changes update fields predictably."""
         self.flyout.page_selector.setCurrentIndex(3)
