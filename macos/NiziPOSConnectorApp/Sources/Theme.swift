@@ -126,7 +126,8 @@ struct TactilePrimaryButtonStyle: ButtonStyle {
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
+            .frame(minHeight: 30)
             .background(
                 RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
                     .fill(destructive ? Color.red : BrandTheme.red)
@@ -145,7 +146,8 @@ struct TactileSecondaryButtonStyle: ButtonStyle {
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(tint ?? .primary)
             .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.vertical, 6)
+            .frame(minHeight: 30)
             .background(
                 RoundedRectangle(cornerRadius: BrandTheme.controlCorner, style: .continuous)
                     .fill(

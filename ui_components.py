@@ -960,6 +960,7 @@ class SettingsDialog(QDialog):
         self.new_origin_input = QLineEdit()
         self.new_origin_input.setPlaceholderText("https://your-custom-pos.com")
         self.new_origin_input.setFixedHeight(34)
+        self.new_origin_input.returnPressed.connect(self._add_origin)
         add_origin_row.addWidget(self.new_origin_input, 1)
 
         self.btn_add_origin = QPushButton("Add")

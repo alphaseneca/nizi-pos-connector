@@ -7,14 +7,84 @@ struct SettingsView: View {
 
     @State private var copied = false
     @State private var newOrigin = ""
-    @State private var selectedOrigin: String?
+    @State private var originError: String? = nil
+    @State private var saveError: String? = nil
+    @State private var isSaving = false
     @State private var localCorsMode: String = "allowlist"
     @State private var localOrigins: [String] = []
+    @State private var hasEditedPolicy = false
 
     @State private var showCustomKeySheet = false
     @State private var showRegenerateAlert = false
     @State private var showRevertAlert = false
-    @State private var showSaveConfirm = false
+
+    private func addOrigin() {
+        var cleaned = newOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
+        while cleaned.hasSuffix("/") {
+            cleaned.removeLast()
+        }
+        guard !cleaned.isEmpty else {
+            originError = "Enter a site origin, e.g. https://pos.example.com"
+            return
+        }
+        guard let parsed = URL(string: cleaned),
+              let scheme = parsed.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = parsed.host,
+              !host.isEmpty else {
+            originError = "Origin must start with http:// or https:// and include a valid host."
+            return
+        }
+        guard !localOrigins.contains(cleaned) else {
+            originError = "Origin already in allowlist."
+            return
+        }
+        originError = nil
+        withAnimation(BrandTheme.spring) {
+            localOrigins.append(cleaned)
+            newOrigin = ""
+            hasEditedPolicy = true
+        }
+    }
+
+    private func removeOrigin(_ origin: String) {
+        withAnimation(BrandTheme.spring) {
+            localOrigins.removeAll { $0 == origin }
+            hasEditedPolicy = true
+        }
+    }
+
+    private func saveSettings() {
+        // Also capture any valid typed origin waiting in the text box if the user pressed Save directly
+        let pending = newOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
+        if localCorsMode == "allowlist" && !pending.isEmpty {
+            addOrigin()
+            if originError != nil {
+                return
+            }
+        }
+        saveError = nil
+        isSaving = true
+        Task {
+            do {
+                let res = try await backend.call("set_cors_settings", params: [
+                    "mode": localCorsMode,
+                    "origins": localOrigins,
+                ])
+                await MainActor.run {
+                    backend.corsMode = res["cors_mode"] as? String ?? localCorsMode
+                    backend.corsAllowedOrigins = res["cors_allowed_origins"] as? [String] ?? localOrigins
+                    isSaving = false
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run {
+                    isSaving = false
+                    saveError = error.localizedDescription
+                }
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,7 +95,9 @@ struct SettingsView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .tracking(-0.2)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 20)
@@ -33,143 +105,234 @@ struct SettingsView: View {
 
             Divider()
 
-            Form {
-                Section {
-                    LabeledContent("Active Credential") {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(backend.isCustomApiKey ? BrandTheme.green : BrandTheme.red)
-                                .frame(width: 7, height: 7)
-                            Text(backend.isCustomApiKey ? "Custom Merchant Key" : "Auto-Generated (256-bit)")
-                                .font(.system(size: 11.5, weight: .semibold))
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule().fill((backend.isCustomApiKey ? BrandTheme.green : BrandTheme.red).opacity(0.12))
-                        )
-                    }
-
-                    HStack(spacing: 10) {
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(backend.apiKey, forType: .string)
-                            withAnimation(BrandTheme.spring) { copied = true }
-                            Task {
-                                try? await Task.sleep(nanoseconds: 1_800_000_000)
-                                await MainActor.run {
-                                    withAnimation(BrandTheme.spring) { copied = false }
-                                }
-                            }
-                        } label: {
-                            Label(copied ? "Copied" : "Copy Key", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.red))
-
-                        Button {
-                            showRegenerateAlert = true
-                        } label: {
-                            Label("Regenerate Key", systemImage: "arrow.clockwise")
-                        }
-                        .buttonStyle(TactileSecondaryButtonStyle())
-                    }
-                } header: {
-                    Text("API Authentication")
-                }
-
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // ── API Authentication ────────────────────────────────
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Optional fixed key (default: auto-generated 256-bit).")
-                            .font(.system(size: 11.5))
+                        Text("API AUTHENTICATION")
+                            .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(.secondary)
+                            .tracking(0.5)
+                            .padding(.leading, 2)
 
-                        HStack(spacing: 8) {
-                            Button {
-                                showCustomKeySheet = true
-                            } label: {
-                                Label("Set Custom Key…", systemImage: "key.fill")
-                            }
-                            .buttonStyle(TactileSecondaryButtonStyle())
-
-                            if backend.isCustomApiKey {
-                                Button {
-                                    showRevertAlert = true
-                                } label: {
-                                    Label("Revert to Auto Key", systemImage: "arrow.uturn.backward")
+                        GroupedSurfaceCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack(alignment: .center, spacing: 8) {
+                                    Text("Active Credential")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                    Spacer()
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(backend.isCustomApiKey ? BrandTheme.green : BrandTheme.red)
+                                            .frame(width: 7, height: 7)
+                                        Text(backend.isCustomApiKey ? "Custom Merchant Key" : "Auto-Generated (256-bit)")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Capsule().fill((backend.isCustomApiKey ? BrandTheme.green : BrandTheme.red).opacity(0.12))
+                                    )
                                 }
-                                .buttonStyle(TactileSecondaryButtonStyle())
+
+                                HStack(spacing: 10) {
+                                    Button {
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(backend.apiKey, forType: .string)
+                                        withAnimation(BrandTheme.spring) { copied = true }
+                                        Task {
+                                            try? await Task.sleep(nanoseconds: 1_800_000_000)
+                                            await MainActor.run {
+                                                withAnimation(BrandTheme.spring) { copied = false }
+                                            }
+                                        }
+                                    } label: {
+                                        Label(copied ? "Copied" : "Copy Key", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.red))
+
+                                    Button {
+                                        showRegenerateAlert = true
+                                    } label: {
+                                        Label("Regenerate Key", systemImage: "arrow.clockwise")
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(TactileSecondaryButtonStyle())
+                                }
                             }
                         }
                     }
-                } header: {
-                    Text("Third-Party Integrations")
-                }
 
-                Section {
-                    Picker("Origin Policy", selection: $localCorsMode) {
-                        Text("Allowlist").tag("allowlist")
-                        Text("Allow All").tag("allow_all")
-                    }
-                    .pickerStyle(.segmented)
+                    // ── Third-Party Integrations ──────────────────────────
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("THIRD-PARTY INTEGRATIONS")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .tracking(0.5)
+                            .padding(.leading, 2)
 
-                    if localCorsMode == "allowlist" {
-                        VStack(alignment: .leading, spacing: 8) {
-                            List(localOrigins, id: \.self, selection: $selectedOrigin) { origin in
-                                Text(origin)
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .padding(.vertical, 2)
-                            }
-                            .frame(height: 130)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(BrandTheme.hairline, lineWidth: 1)
-                            )
+                        GroupedSurfaceCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Optional fixed key (default: auto-generated 256-bit).")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
 
-                            HStack(spacing: 8) {
-                                TextField("https://your-custom-pos.com", text: $newOrigin)
-                                    .textFieldStyle(.roundedBorder)
-
-                                Button("Add") {
-                                    let cleaned = newOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                                    guard !cleaned.isEmpty, !localOrigins.contains(cleaned) else { return }
-                                    withAnimation(BrandTheme.spring) {
-                                        localOrigins.append(cleaned)
-                                        newOrigin = ""
+                                HStack(spacing: 10) {
+                                    Button {
+                                        showCustomKeySheet = true
+                                    } label: {
+                                        Label("Set Custom Key…", systemImage: "key.fill")
                                     }
-                                }
-                                .buttonStyle(TactileSecondaryButtonStyle())
+                                    .buttonStyle(TactileSecondaryButtonStyle())
 
-                                Button("Remove") {
-                                    guard let sel = selectedOrigin else { return }
-                                    withAnimation(BrandTheme.spring) {
-                                        localOrigins.removeAll { $0 == sel }
-                                        selectedOrigin = nil
+                                    if backend.isCustomApiKey {
+                                        Button {
+                                            showRevertAlert = true
+                                        } label: {
+                                            Label("Revert to Auto Key", systemImage: "arrow.uturn.backward")
+                                        }
+                                        .buttonStyle(TactileSecondaryButtonStyle())
                                     }
+
+                                    Spacer()
                                 }
-                                .buttonStyle(TactileSecondaryButtonStyle())
-                                .disabled(selectedOrigin == nil)
                             }
                         }
                     }
-                } header: {
-                    Text("Web Access & CORS Policy")
+
+                    // ── Web Access & CORS Policy ──────────────────────────
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("WEB ACCESS & CORS POLICY")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .tracking(0.5)
+                            .padding(.leading, 2)
+
+                        GroupedSurfaceCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack(alignment: .center, spacing: 12) {
+                                    Text("Origin Policy")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                    Spacer()
+                                    Picker("Origin Policy", selection: Binding(
+                                        get: { localCorsMode },
+                                        set: { val in
+                                            localCorsMode = val
+                                            hasEditedPolicy = true
+                                        }
+                                    )) {
+                                        Text("Allowlist").tag("allowlist")
+                                        Text("Allow All").tag("allow_all")
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.segmented)
+                                    .frame(width: 176)
+                                }
+
+                                if localCorsMode == "allowlist" {
+                                    Divider()
+
+                                    // Clean top input bar with Enter-to-add support
+                                    HStack(spacing: 8) {
+                                        TextField("https://pos.example.com", text: $newOrigin)
+                                            .textFieldStyle(.roundedBorder)
+                                            .onSubmit { addOrigin() }
+                                            .onChange(of: newOrigin) { _, _ in
+                                                if originError != nil { originError = nil }
+                                            }
+
+                                        Button {
+                                            addOrigin()
+                                        } label: {
+                                            Label("Add", systemImage: "plus")
+                                        }
+                                        .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.red))
+                                        .disabled(newOrigin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                    }
+
+                                    if let originError {
+                                        Text(originError)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(BrandTheme.red)
+                                    }
+
+                                    // Clean aligned list with direct per-row delete button
+                                    ScrollView {
+                                        if localOrigins.isEmpty {
+                                            Text("No allowed origins configured")
+                                                .font(.system(size: 11.5))
+                                                .foregroundStyle(.secondary)
+                                                .frame(maxWidth: .infinity, minHeight: 110)
+                                        } else {
+                                            LazyVStack(spacing: 0) {
+                                                ForEach(Array(localOrigins.enumerated()), id: \.element) { idx, origin in
+                                                    if idx > 0 {
+                                                        Divider()
+                                                    }
+                                                    HStack(spacing: 8) {
+                                                        Text(origin)
+                                                            .font(.system(size: 11.5, design: .monospaced))
+                                                            .lineLimit(1)
+                                                            .truncationMode(.middle)
+                                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                                        Button {
+                                                            removeOrigin(origin)
+                                                        } label: {
+                                                            Image(systemName: "minus.circle.fill")
+                                                                .font(.system(size: 13))
+                                                                .foregroundStyle(.secondary)
+                                                        }
+                                                        .buttonStyle(.borderless)
+                                                        .help("Remove \(origin)")
+                                                    }
+                                                    .padding(.horizontal, 10)
+                                                    .padding(.vertical, 7)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .frame(height: 152)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(BrandTheme.hairline, lineWidth: 1)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if let saveError {
+                        StatusFeedbackPill(message: saveError, isError: true)
+                    }
                 }
+                .padding(18)
             }
-            .formStyle(.grouped)
 
             Divider()
 
-            HStack {
+            HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(TactileSecondaryButtonStyle())
-                Button("Save Changes") { showSaveConfirm = true }
-                    .buttonStyle(TactilePrimaryButtonStyle())
+                Button {
+                    saveSettings()
+                } label: {
+                    if isSaving {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("Save Changes")
+                    }
+                }
+                .buttonStyle(TactilePrimaryButtonStyle())
+                .disabled(isSaving)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
             .padding(.vertical, 12)
         }
         .frame(width: 520, height: 610)
@@ -177,6 +340,14 @@ struct SettingsView: View {
         .onAppear {
             localCorsMode = backend.corsMode
             localOrigins = backend.corsAllowedOrigins
+            hasEditedPolicy = false
+            Task { await backend.refreshState() }
+        }
+        .onChange(of: backend.corsAllowedOrigins) { _, updated in
+            if !hasEditedPolicy {
+                localOrigins = updated
+                localCorsMode = backend.corsMode
+            }
         }
         .sheet(isPresented: $showCustomKeySheet) {
             CustomApiKeySheet(backend: backend)
@@ -206,23 +377,6 @@ struct SettingsView: View {
             }
         } message: {
             Text("Restores an auto-generated key immediately.")
-        }
-        .alert("Save Origin Policy", isPresented: $showSaveConfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                Task {
-                    if let res = try? await backend.call("set_cors_settings", params: [
-                        "mode": localCorsMode,
-                        "origins": localOrigins,
-                    ]) {
-                        backend.corsMode = res["cors_mode"] as? String ?? localCorsMode
-                        backend.corsAllowedOrigins = res["cors_allowed_origins"] as? [String] ?? localOrigins
-                        dismiss()
-                    }
-                }
-            }
-        } message: {
-            Text("Update allowed CORS origins?")
         }
     }
 }

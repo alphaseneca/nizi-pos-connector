@@ -67,6 +67,12 @@ struct NiziPOSConnectorApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
+        Window("Settings", id: "settings") {
+            SettingsView(backend: appDelegate.backend)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
         Settings {
             SettingsView(backend: appDelegate.backend)
         }
@@ -75,11 +81,11 @@ struct NiziPOSConnectorApp: App {
 
 struct ConnectorPanelView: View {
     @ObservedObject var backend: BackendClient
+    @Environment(\.openWindow) private var openWindow
     let isPopover: Bool
     let onPopOut: (() -> Void)?
 
     @State private var selectedTab: ControlTab = .quick
-    @State private var showSettingsSheet = false
     @State private var showQuitConfirm = false
     @State private var showChangePinFromAlert = false
     @Namespace private var tabNamespace
@@ -313,7 +319,8 @@ struct ConnectorPanelView: View {
             // ── Footer ───────────────────────────────────────────────────
             HStack {
                 Button {
-                    showSettingsSheet = true
+                    openWindow(id: "settings")
+                    NSApp.activate(ignoringOtherApps: true)
                 } label: {
                     Label("Settings…", systemImage: "gearshape")
                         .font(.system(size: 12))
@@ -338,9 +345,6 @@ struct ConnectorPanelView: View {
         .background(.ultraThinMaterial)
         .tint(BrandTheme.red)
         .animation(BrandTheme.spring, value: backend.connected)
-        .sheet(isPresented: $showSettingsSheet) {
-            SettingsView(backend: backend)
-        }
         .sheet(isPresented: Binding(
             get: { backend.otaUpdate != nil },
             set: { if !$0 { backend.otaUpdate = nil } }
