@@ -38,11 +38,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run unit tests
+        shell: python
         env:
           QT_QPA_PLATFORM: offscreen
-        shell: bash
         run: |
-          python - <<'PY'
           import os, sys, unittest
           from pathlib import Path
 
@@ -61,7 +60,6 @@ jobs:
 
           res = unittest.TextTestRunner(verbosity=2).run(filter_suite(suite))
           sys.exit(0 if res.wasSuccessful() else 1)
-          PY
 
       - name: Prepare build metadata (config.json)
         shell: bash

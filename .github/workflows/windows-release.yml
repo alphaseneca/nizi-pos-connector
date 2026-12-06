@@ -38,9 +38,10 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          import sys, unittest
+          import os, sys, unittest
           from pathlib import Path
 
+          sys.path.insert(0, os.getcwd())
           has_ext = Path("extension/core/content-core.js").is_file()
           suite = unittest.defaultTestLoader.discover("tests")
 
