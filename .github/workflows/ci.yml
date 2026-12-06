@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: Linux (Ubuntu)
+          - os: windows-latest
+            name: Windows
+          - os: macos-14
+            name: macOS
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install Linux headless Qt runtime dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libgl1 libxcb-cursor0 || true
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        shell: python
+        run: |
+          import sys, unittest
+          from pathlib import Path
+
+          has_ext = Path("extension/core/content-core.js").is_file()
+          suite = unittest.defaultTestLoader.discover("tests")
+
+          def filter_suite(s):
+              out = unittest.TestSuite()
+              for item in s:
+                  if isinstance(item, unittest.TestSuite):
+                      out.addTest(filter_suite(item))
+                  elif has_ext or "test_nizi_009" not in item.id():
+                      out.addTest(item)
+              return out
+
+          res = unittest.TextTestRunner(verbosity=2).run(filter_suite(suite))
+          sys.exit(0 if res.wasSuccessful() else 1)
+
+      - name: Build native SwiftUI frontend (macOS)
+        if: runner.os == 'macOS' && hashFiles('macos/NiziPOSConnectorApp/Package.swift') != ''
+        shell: bash
+        run: |
+          cd macos/NiziPOSConnectorApp
+          SWIFT_ARGS=(-c release)
+          XCODE_PLUGINS="/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"
+          if [ -d "$XCODE_PLUGINS" ]; then
+            SWIFT_ARGS+=(-Xswiftc -plugin-path -Xswiftc "$XCODE_PLUGINS")
+          fi
+          swift build "${SWIFT_ARGS[@]}"

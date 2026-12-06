@@ -33,13 +33,37 @@ jobs:
             binutils imagemagick libfuse2 \
             squashfs-tools patchelf desktop-file-utils \
             libgdk-pixbuf2.0-dev zsync dpkg-dev \
-            rpm zstd
+            rpm zstd \
+            libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libgl1 libxcb-cursor0 || true
 
       - name: Install Python dependencies
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt       # pyinstaller is listed here
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        shell: python
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          import sys, unittest
+          from pathlib import Path
+
+          has_ext = Path("extension/core/content-core.js").is_file()
+          suite = unittest.defaultTestLoader.discover("tests")
+
+          def filter_suite(s):
+              out = unittest.TestSuite()
+              for item in s:
+                  if isinstance(item, unittest.TestSuite):
+                      out.addTest(filter_suite(item))
+                  elif has_ext or "test_nizi_009" not in item.id():
+                      out.addTest(item)
+              return out
+
+          res = unittest.TextTestRunner(verbosity=2).run(filter_suite(suite))
+          sys.exit(0 if res.wasSuccessful() else 1)
 
       - name: Prepare build metadata (config.json)
         shell: bash
@@ -146,9 +170,10 @@ jobs:
           EOF
           )
 
-          # Create the release if it does not exist yet (Linux job may run in parallel with Windows)
-          gh release view "$TAG" 2>/dev/null || \
-            gh release create "$TAG" --title "Nizi POS Connector $TAG" --notes "$NOTES"
+          # Create the release if it does not exist yet (race-safe across parallel OS jobs)
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "Nizi POS Connector $TAG" --notes "$NOTES" >/dev/null 2>&1 || \
+            gh release view "$TAG" >/dev/null 2>&1
 
           # Upload all Linux assets (--clobber is safe if this job re-runs)
           gh release upload "$TAG" \

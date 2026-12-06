@@ -96,7 +96,7 @@ def _resolve_main_exe_path(base_dir: str) -> Optional[str]:
 
 
 def _restart_app(exe_path: str, target_dir: str, console_user: Optional[str] = None):
-    """Restart the application across platforms."""
+    """Restart the application across platforms (dropping root when elevated)."""
     if sys.platform.startswith("darwin"):
         app_idx = exe_path.find(".app")
         bundle_path = exe_path[:app_idx + 4] if app_idx != -1 else target_dir
@@ -105,6 +105,22 @@ def _restart_app(exe_path: str, target_dir: str, console_user: Optional[str] = N
             return
         subprocess.Popen(["open", "-n", bundle_path])
         return
+    if os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() == 0:
+        pkexec_uid = os.environ.get("PKEXEC_UID")
+        if pkexec_uid and pkexec_uid.isdigit():
+            try:
+                import pwd
+
+                pw = pwd.getpwuid(int(pkexec_uid))
+
+                def _drop_privs():
+                    os.setgid(pw.pw_gid)
+                    os.setuid(pw.pw_uid)
+
+                subprocess.Popen([exe_path], cwd=target_dir, preexec_fn=_drop_privs)
+                return
+            except Exception as e:
+                logger.warning("Failed to drop root privileges on Linux relaunch: %s", e)
     subprocess.Popen([exe_path], cwd=target_dir)
 
 
@@ -122,14 +138,101 @@ def _get_console_user() -> Optional[str]:
     return None
 
 
+def _is_dir_writable(path: str) -> bool:
+    """Probe real write access to a directory (reliable across Windows ACLs and POSIX)."""
+    if not os.path.isdir(path):
+        return False
+    probe = os.path.join(path, f".ota_write_probe_{os.getpid()}")
+    try:
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("")
+        os.unlink(probe)
+        return True
+    except OSError:
+        try:
+            if os.path.exists(probe):
+                os.unlink(probe)
+        except OSError:
+            pass
+        return False
+
+
 def _is_macos_bundle_writable(target_dir: str) -> bool:
     """Return True if target .app and its Contents directory are writable."""
-    if not os.access(target_dir, os.W_OK):
+    if not _is_dir_writable(target_dir):
         return False
     contents = os.path.join(target_dir, "Contents")
-    if os.path.isdir(contents) and not os.access(contents, os.W_OK):
+    if os.path.isdir(contents) and not _is_dir_writable(contents):
         return False
     return True
+
+
+def _is_install_dir_writable(target_dir: str) -> bool:
+    """Return True if the installed application folder can be modified by current user."""
+    if _is_macos_app_bundle(target_dir):
+        return _is_macos_bundle_writable(target_dir)
+    return _is_dir_writable(target_dir)
+
+
+def _relaunch_elevated_windows(argv: list[str]) -> int:
+    """Request UAC elevation on Windows via ShellExecuteExW and wait for completion."""
+    import ctypes
+    from ctypes import wintypes
+
+    params = subprocess.list2cmdline(argv[1:])
+
+    class SHELLEXECUTEINFOW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("fMask", wintypes.ULONG),
+            ("hwnd", wintypes.HWND),
+            ("lpVerb", wintypes.LPCWSTR),
+            ("lpFile", wintypes.LPCWSTR),
+            ("lpParameters", wintypes.LPCWSTR),
+            ("lpDirectory", wintypes.LPCWSTR),
+            ("nShow", ctypes.c_int),
+            ("hInstApp", wintypes.HINSTANCE),
+            ("lpIDList", ctypes.c_void_p),
+            ("lpClass", wintypes.LPCWSTR),
+            ("hkeyClass", wintypes.HKEY),
+            ("dwHotKey", wintypes.DWORD),
+            ("hIconOrMonitor", wintypes.HANDLE),
+            ("hProcess", wintypes.HANDLE),
+        ]
+
+    SEE_MASK_NOCLOSEPROCESS = 0x00000040
+    sei = SHELLEXECUTEINFOW()
+    sei.cbSize = ctypes.sizeof(SHELLEXECUTEINFOW)
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS
+    sei.lpVerb = "runas"
+    sei.lpFile = argv[0]
+    sei.lpParameters = params
+    sei.nShow = 1
+
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)):
+        logger.error("Windows UAC elevation failed or was cancelled.")
+        return 1
+    if not sei.hProcess:
+        return 0
+    ctypes.windll.kernel32.WaitForSingleObject(sei.hProcess, 0xFFFFFFFF)
+    exit_code = wintypes.DWORD(1)
+    ctypes.windll.kernel32.GetExitCodeProcess(sei.hProcess, ctypes.byref(exit_code))
+    ctypes.windll.kernel32.CloseHandle(sei.hProcess)
+    return int(exit_code.value)
+
+
+def _relaunch_elevated(argv: list[str]) -> int:
+    """Re-run updater with OS-appropriate administrator privileges."""
+    if sys.platform.startswith("darwin"):
+        return _relaunch_elevated_macos(argv)
+    if sys.platform.startswith("win"):
+        return _relaunch_elevated_windows(argv)
+    pkexec = shutil.which("pkexec")
+    if pkexec:
+        res = subprocess.run([pkexec] + argv)
+        return res.returncode
+    logger.error("No privilege elevation helper (pkexec) found on Linux.")
+    return 1
 
 
 def _relaunch_elevated_macos(argv: list[str]) -> int:
@@ -277,6 +380,16 @@ def _extract_update_zip(update_zip: str, extract_root: str) -> None:
                             raise RuntimeError(f"Zip slip symlink violation: {entry_name} resolves outside destination")
         else:
             zf.extractall(extract_root)
+            # Preserve POSIX file permissions (e.g. Linux +x executable binaries/shared libs)
+            if os.name == "posix":
+                for member in zf.infolist():
+                    if member.is_dir():
+                        continue
+                    mode = (member.external_attr >> 16) & 0o777
+                    if mode:
+                        target = os.path.abspath(os.path.join(extract_root, member.filename))
+                        if os.path.isfile(target):
+                            os.chmod(target, mode)
 
 
 def _copy_entry_preserving_symlinks(src: str, dst: str) -> None:
@@ -378,8 +491,8 @@ def main():
         _show_error_box(f"Updater cannot find update zip:\n{update_zip}")
         return 2
 
-    if is_mac_bundle and not args.elevated and not _is_macos_bundle_writable(target_dir):
-        logger.info("Target bundle requires administrator privileges; requesting elevation...")
+    if not args.elevated and not _is_install_dir_writable(target_dir):
+        logger.info("Target install directory requires administrator privileges; requesting elevation...")
         elevated_argv = [
             sys.executable,
             "--target-dir",
@@ -394,7 +507,7 @@ def main():
             elevated_argv.extend(["--log-file", args.log_file])
         if args.new_version:
             elevated_argv.extend(["--new-version", args.new_version])
-        rc = _relaunch_elevated_macos(elevated_argv)
+        rc = _relaunch_elevated(elevated_argv)
         if rc != 0:
             _show_error_box("Administrator permission is required to update Nizi POS Connector.")
         return rc
@@ -453,14 +566,8 @@ def main():
             else (_resolve_main_exe_path(target_dir) or os.path.join(target_dir, MAIN_EXE_BASENAME))
         )
 
-        # Backup everything except the updater itself.
-        # On macOS, stage backups in system temp so parent directory (/Applications) need not be writable.
-        if is_mac_bundle:
-            backup_dir = tempfile.mkdtemp(prefix=INSTALL_BACKUP_DIR_PREFIX)
-        else:
-            ts = int(time.time())
-            backup_dir = os.path.join(os.path.dirname(target_dir), f"{INSTALL_BACKUP_DIR_PREFIX}{ts}")
-            os.makedirs(backup_dir, exist_ok=False)
+        # Stage backup in system temp so parent directory (/Applications, /opt, Program Files) need not be writable.
+        backup_dir = tempfile.mkdtemp(prefix=INSTALL_BACKUP_DIR_PREFIX)
 
         logger.info(f"Backing up old install to: {backup_dir}")
         for entry in os.listdir(target_dir):
@@ -498,6 +605,8 @@ def main():
             raise RuntimeError(
                 f"Update failed validation: {MAIN_EXE_BASENAME} not found after install."
             )
+        if os.name == "posix" and os.path.isfile(main_exe_path):
+            os.chmod(main_exe_path, 0o755)
 
         # Cleanup backup after success.
         try:

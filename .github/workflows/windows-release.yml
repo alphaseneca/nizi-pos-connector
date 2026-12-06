@@ -33,6 +33,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt       # pyinstaller is already listed here
 
+      - name: Run unit tests
+        shell: python
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          import sys, unittest
+          from pathlib import Path
+
+          has_ext = Path("extension/core/content-core.js").is_file()
+          suite = unittest.defaultTestLoader.discover("tests")
+
+          def filter_suite(s):
+              out = unittest.TestSuite()
+              for item in s:
+                  if isinstance(item, unittest.TestSuite):
+                      out.addTest(filter_suite(item))
+                  elif has_ext or "test_nizi_009" not in item.id():
+                      out.addTest(item)
+              return out
+
+          res = unittest.TextTestRunner(verbosity=2).run(filter_suite(suite))
+          sys.exit(0 if res.wasSuccessful() else 1)
+
       - name: Prepare build metadata (config.json)
         shell: pwsh
         run: |
@@ -118,10 +141,11 @@ jobs:
           - ``manifest-win.json`` — OTA manifest (SHA-256 + asset name)
           "@
 
-          # Create the release if it does not exist yet
+          # Create the release if it does not exist yet (race-safe across parallel OS jobs)
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Nizi POS Connector $tag" --notes $notes
+            gh release create $tag --title "Nizi POS Connector $tag" --notes $notes 2>$null
+            gh release view $tag >$null
           }
 
           # Upload all Windows assets (--clobber overwrites if re-running the job)

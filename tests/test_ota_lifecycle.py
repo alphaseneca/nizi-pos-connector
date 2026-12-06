@@ -23,7 +23,9 @@ from ota.github import (
     parse_update_info,
 )
 from ota.ota_updater import (
+    _extract_update_zip,
     _find_app_root,
+    _is_install_dir_writable,
     _is_macos_bundle_writable,
     _resolve_main_exe_path,
     _terminate_posix_app_processes,
@@ -292,6 +294,26 @@ class TestOtaLifecycleEngine(unittest.TestCase):
         self.assertEqual(json.loads((old_res / "config.json").read_text(encoding="utf-8"))["version"], "2.2.0")
         self.assertEqual((old_macos / "ota-updater").read_text(encoding="utf-8"), "OLD_UPDATER")
         mock_restart.assert_called_once()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable permission test")
+    def test_extract_update_zip_preserves_linux_executable_bit(self):
+        """Non-macOS ZIP extraction must preserve 0755 executable bits for Linux binaries."""
+        src_bin = self.config_dir / "NiziPOSConnector"
+        src_bin.write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
+        os.chmod(src_bin, 0o755)
+
+        zip_path = self.config_dir / "linux-ota.zip"
+        with zipfile.ZipFile(zip_path, "w") as zf:
+            zf.write(src_bin, "NiziPOSConnector")
+
+        extract_root = self.config_dir / "linux_extract"
+        extract_root.mkdir()
+        with patch("ota.ota_updater.sys.platform", "linux"):
+            _extract_update_zip(str(zip_path), str(extract_root))
+
+        extracted_bin = extract_root / "NiziPOSConnector"
+        self.assertTrue(os.access(extracted_bin, os.X_OK))
+        self.assertTrue(_is_install_dir_writable(str(extract_root)))
 
 
 if __name__ == "__main__":
