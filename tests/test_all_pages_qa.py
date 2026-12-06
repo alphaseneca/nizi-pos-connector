@@ -10,14 +10,16 @@ from unittest.mock import MagicMock, patch
 from PyQt6.QtWidgets import QApplication, QLineEdit, QTextEdit, QSlider, QPushButton
 from PyQt6.QtCore import Qt
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
 from ui_app import TrayFlyout, SafeComboBox
 from device_manager import DeviceManager
 
 app = QApplication.instance()
 if app is None:
     app = QApplication(sys.argv)
-
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestAllPagesQA(unittest.TestCase):

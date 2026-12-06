@@ -1,9 +1,14 @@
 """Tests for headless JSON-RPC backend bridge used by native macOS SwiftUI UI."""
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 from backend_rpc import _dispatch, _snapshot_state
 from config import Config

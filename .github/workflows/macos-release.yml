@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@v5
@@ -38,27 +40,10 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         shell: bash
-        run: |
-          python - <<'PY'
-          import sys, unittest
-          from pathlib import Path
-
-          has_ext = Path("extension/core/content-core.js").is_file()
-          suite = unittest.defaultTestLoader.discover("tests")
-
-          def filter_suite(s):
-              out = unittest.TestSuite()
-              for item in s:
-                  if isinstance(item, unittest.TestSuite):
-                      out.addTest(filter_suite(item))
-                  elif has_ext or "test_nizi_009" not in item.id():
-                      out.addTest(item)
-              return out
-
-          res = unittest.TextTestRunner(verbosity=2).run(filter_suite(suite))
-          sys.exit(0 if res.wasSuccessful() else 1)
-          PY
+        run: python -m unittest discover tests -v
 
       - name: Prepare build metadata (config.json)
         shell: bash
