@@ -47,15 +47,23 @@ def _repo_root() -> Path:
 def _dist_config_paths() -> list[Path]:
     if getattr(sys, "frozen", False):
         base = Path(os.path.dirname(sys.executable))
-        # PyInstaller can materialize `datas` either as:
-        # - <base>/config.json (direct file), or
-        # - <base>/_internal/config.json/config.json (folder + file),
-        # so we check both.
-        return [
+        candidates: list[Path] = []
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            meipass_path = Path(meipass)
+            candidates.extend([
+                meipass_path / _DIST_CONFIG_FILENAME,
+                meipass_path / _DIST_CONFIG_FILENAME / _DIST_CONFIG_FILENAME,
+            ])
+        # macOS .app bundles place PyInstaller datas under Contents/Resources (and symlink into Contents/Frameworks)
+        candidates.extend([
             base / _DIST_CONFIG_FILENAME,
             base / "_internal" / _DIST_CONFIG_FILENAME,
             base / "_internal" / _DIST_CONFIG_FILENAME / _DIST_CONFIG_FILENAME,
-        ]
+            base.parent / "Resources" / _DIST_CONFIG_FILENAME,
+            base.parent / "Frameworks" / _DIST_CONFIG_FILENAME,
+        ])
+        return candidates
     return [_repo_root() / _DIST_CONFIG_FILENAME]
 
 

@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 import requests
 
-from config import OTA_HTTP_USER_AGENT
+from config import OTA_HTTP_USER_AGENT, _dist_config_paths
 
 
 @dataclass(frozen=True)
@@ -61,22 +61,17 @@ def load_repo_from_embedded_source(
     *,
     write_log: Optional[Callable[[str], None]] = None,
 ) -> Optional[str]:
-    """Read ``github_repo`` from ``config.json`` next to the frozen exe (or under ``_internal``)."""
+    """Read ``github_repo`` from bundled ``config.json`` (including macOS .app Resources)."""
     try:
-        installed_dir = os.path.dirname(sys.executable)
-        name = "config.json"
-        src_path = os.path.join(installed_dir, name)
-        if not os.path.exists(src_path) or os.path.isdir(src_path):
-            src_path = os.path.join(installed_dir, "_internal", name)
-            if os.path.exists(src_path) and os.path.isdir(src_path):
-                src_path = os.path.join(src_path, name)
-            if not os.path.exists(src_path):
-                return None
-
-        with open(src_path, "r", encoding="utf-8") as f:
-            payload = json.load(f)
-        repo = (payload.get("github_repo") or "").strip()
-        return repo or None
+        for src_path in _dist_config_paths():
+            if not src_path.is_file():
+                continue
+            with open(src_path, "r", encoding="utf-8") as f:
+                payload = json.load(f)
+            repo = (payload.get("github_repo") or "").strip()
+            if repo:
+                return repo
+        return None
     except Exception as e:
         if write_log:
             write_log(f"[load_repo_from_embedded_source] failed: {e}")

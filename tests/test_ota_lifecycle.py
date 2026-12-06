@@ -183,6 +183,15 @@ class TestOtaLifecycleEngine(unittest.TestCase):
             self.assertIsNotNone(resolved_mac)
             self.assertTrue(resolved_mac.endswith("NiziPOSConnector"))
 
+            target_dir = UpdateManager._resolve_ota_target_dir(mac_bundle)
+            self.assertEqual(target_dir, test_dir / "NiziPOSConnector.app")
+
+            bundle_root = _find_app_root(str(test_dir), target_dir=str(target_dir))
+            self.assertEqual(Path(bundle_root), test_dir / "NiziPOSConnector.app")
+
+        with patch("sys.platform", "linux"):
+            self.assertEqual(UpdateManager._resolve_ota_target_dir(test_dir), test_dir)
+
     def test_download_worker_cancellation(self):
         """DownloadWorker must abort immediately when user cancels."""
         dest_file = self.config_dir / "download.zip"

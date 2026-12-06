@@ -122,7 +122,66 @@ def _move_with_retry(src: str, dst: str, *, retries: int = 25, delay_s: float = 
         raise last_exc
 
 
-def _find_app_root(extract_root: str) -> Optional[str]:
+def _is_macos_app_bundle(path: Optional[str]) -> bool:
+    return bool(path) and sys.platform.startswith("darwin") and path.rstrip(os.sep).endswith(".app")
+
+
+def _extract_update_zip(update_zip: str, extract_root: str) -> None:
+    """Validate archive members against Zip Slip and extract (preserving symlinks on macOS)."""
+    extract_root_abs = os.path.abspath(extract_root)
+    with zipfile.ZipFile(update_zip, "r") as zf:
+        for member in zf.infolist():
+            member_target = os.path.abspath(os.path.join(extract_root, member.filename))
+            if not member_target.startswith(extract_root_abs + os.sep) and member_target != extract_root_abs:
+                raise RuntimeError(f"Zip slip security violation: {member.filename} resolves outside destination")
+
+        if sys.platform.startswith("darwin"):
+            ditto_res = subprocess.run(
+                ["ditto", "-x", "-k", update_zip, extract_root],
+                capture_output=True,
+                text=True,
+            )
+            if ditto_res.returncode != 0:
+                raise RuntimeError(f"ditto extraction failed: {ditto_res.stderr.strip()}")
+            # Verify no extracted symlink escapes extract_root
+            for root_dir, dirnames, filenames in os.walk(extract_root_abs):
+                for entry_name in dirnames + filenames:
+                    entry_path = os.path.join(root_dir, entry_name)
+                    if os.path.islink(entry_path):
+                        resolved = os.path.realpath(entry_path)
+                        if not resolved.startswith(extract_root_abs + os.sep) and resolved != extract_root_abs:
+                            raise RuntimeError(f"Zip slip symlink violation: {entry_name} resolves outside destination")
+        else:
+            zf.extractall(extract_root)
+
+
+def _copy_entry_preserving_symlinks(src: str, dst: str) -> None:
+    if os.path.lexists(dst):
+        _safe_delete_entry(dst)
+    if os.path.islink(src):
+        os.symlink(os.readlink(src), dst)
+    elif os.path.isdir(src):
+        shutil.copytree(src, dst, symlinks=True)
+    else:
+        shutil.copy2(src, dst)
+
+
+def _find_app_root(extract_root: str, target_dir: Optional[str] = None) -> Optional[str]:
+    if _is_macos_app_bundle(target_dir):
+        contents_exe = os.path.join(extract_root, "Contents", "MacOS", MAIN_EXE_BASENAME)
+        if os.path.isfile(contents_exe):
+            return extract_root
+        try:
+            for name in os.listdir(extract_root):
+                candidate = os.path.join(extract_root, name)
+                if os.path.isdir(candidate) and os.path.isfile(
+                    os.path.join(candidate, "Contents", "MacOS", MAIN_EXE_BASENAME)
+                ):
+                    return candidate
+        except Exception:
+            pass
+        return None
+
     if _resolve_main_exe_path(extract_root):
         return extract_root
 
@@ -228,16 +287,9 @@ def main():
         os.makedirs(extract_root, exist_ok=True)
 
         logger.info(f"Extracting update zip: {update_zip}")
-        with zipfile.ZipFile(update_zip, "r") as zf:
-            # Prevent Zip Slip directory traversal (NIZI-006)
-            extract_root_abs = os.path.abspath(extract_root)
-            for member in zf.infolist():
-                member_target = os.path.abspath(os.path.join(extract_root, member.filename))
-                if not member_target.startswith(extract_root_abs + os.sep) and member_target != extract_root_abs:
-                    raise RuntimeError(f"Zip slip security violation: {member.filename} resolves outside destination")
-            zf.extractall(extract_root)
+        _extract_update_zip(update_zip, extract_root)
 
-        app_root = _find_app_root(extract_root)
+        app_root = _find_app_root(extract_root, target_dir=target_dir)
         if not app_root:
             raise RuntimeError(f"Could not locate {MAIN_EXE_BASENAME} inside the update ZIP.")
 
@@ -245,6 +297,7 @@ def main():
         if not new_main_exe or not os.path.exists(new_main_exe):
             raise RuntimeError(f"Update ZIP does not contain {MAIN_EXE_BASENAME}.")
 
+        is_mac_bundle = _is_macos_app_bundle(target_dir)
         main_exe_path = (
             os.path.abspath(main_exe_arg)
             if main_exe_arg
@@ -258,7 +311,7 @@ def main():
 
         logger.info(f"Backing up old install to: {backup_dir}")
         for entry in os.listdir(target_dir):
-            if entry.lower() == updater_exe_name_lower:
+            if not is_mac_bundle and entry.lower() == updater_exe_name_lower:
                 continue
             src = os.path.join(target_dir, entry)
             if log_file_abs and os.path.abspath(src).lower() == log_file_abs.lower():
@@ -270,20 +323,21 @@ def main():
         # Copy the new app contents into target_dir.
         logger.info(f"Installing new files into: {target_dir}")
         for entry in os.listdir(app_root):
-            if entry.lower() == updater_exe_name_lower:
+            if not is_mac_bundle and entry.lower() == updater_exe_name_lower:
                 # Safety: never overwrite the running updater.
                 continue
 
             src = os.path.join(app_root, entry)
             dst = os.path.join(target_dir, entry)
+            _copy_entry_preserving_symlinks(src, dst)
 
-            if os.path.exists(dst):
-                _safe_delete_entry(dst)
-
-            if os.path.isdir(src):
-                shutil.copytree(src, dst)
-            else:
-                shutil.copy2(src, dst)
+        if is_mac_bundle:
+            # Preserve existing ota-updater inside Contents/MacOS when excluded from OTA ZIP.
+            new_updater = os.path.join(target_dir, "Contents", "MacOS", updater_exe_name)
+            old_updater = os.path.join(backup_dir, "Contents", "MacOS", updater_exe_name)
+            if not os.path.exists(new_updater) and os.path.exists(old_updater):
+                os.makedirs(os.path.dirname(new_updater), exist_ok=True)
+                shutil.copy2(old_updater, new_updater)
 
         if not os.path.exists(main_exe_path):
             raise RuntimeError(
@@ -314,7 +368,7 @@ def main():
             try:
                 # Remove partially installed new files (keep updater).
                 for entry in os.listdir(target_dir):
-                    if entry.lower() == updater_exe_name_lower:
+                    if not _is_macos_app_bundle(target_dir) and entry.lower() == updater_exe_name_lower:
                         continue
                     dst = os.path.join(target_dir, entry)
                     _safe_delete_entry(dst)

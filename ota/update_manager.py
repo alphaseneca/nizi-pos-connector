@@ -136,6 +136,18 @@ class UpdateManager:
                 return candidate_path
         return None
 
+    @staticmethod
+    def _resolve_ota_target_dir(installed_dir: Path) -> Path:
+        """Return the .app bundle root on macOS when running inside Contents/MacOS, else installed_dir."""
+        if (
+            sys.platform.startswith("darwin")
+            and installed_dir.name == "MacOS"
+            and installed_dir.parent.name == "Contents"
+            and installed_dir.parent.parent.suffix == ".app"
+        ):
+            return installed_dir.parent.parent
+        return installed_dir
+
     def _write_log(self, msg: str):
         try:
             self.config_dir.mkdir(parents=True, exist_ok=True)
@@ -338,11 +350,12 @@ class UpdateManager:
                 )
                 return False
             log_path = str(self.log_file)
+            target_dir = self._resolve_ota_target_dir(installed_dir)
             subprocess.Popen(
                 [
                     str(updater_exe),
                     "--target-dir",
-                    str(installed_dir),
+                    str(target_dir),
                     "--update-zip",
                     str(zip_path),
                     "--main-exe",

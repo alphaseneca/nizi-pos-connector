@@ -205,6 +205,8 @@ def add_cors_headers(response):
         response.headers["Access-Control-Allow-Headers"] = "X-API-Key, Content-Type"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS, PUT, DELETE"
         response.headers["Vary"] = "Origin"
+        if request.headers.get("Access-Control-Request-Private-Network") == "true":
+            response.headers["Access-Control-Allow-Private-Network"] = "true"
 
     # Banking-grade defensive HTTP headers (ISO 27001 A.14.1.2, OWASP A05:2021)
     response.headers["X-Content-Type-Options"] = "nosniff"

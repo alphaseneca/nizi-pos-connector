@@ -71,6 +71,32 @@ class TestConfig(unittest.TestCase):
                 # When passing .app directly
                 self.assertEqual(Path(_resolve_main_exe_path(str(mac_dir / "NiziPOSConnector.app"))), mac_exe)
 
+    def test_dist_config_paths_macos_app_bundle(self):
+        import tempfile
+        import json
+        from config import _dist_config_paths, _load_dist_config_merged
+        from ota.github import load_repo_from_embedded_source
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            app_contents = Path(tmpdir) / "NiziPOSConnector.app" / "Contents"
+            macos_dir = app_contents / "MacOS"
+            resources_dir = app_contents / "Resources"
+            macos_dir.mkdir(parents=True)
+            resources_dir.mkdir(parents=True)
+            exe_path = macos_dir / "NiziPOSConnector"
+            exe_path.write_text("bin")
+            (resources_dir / "config.json").write_text(
+                json.dumps({"version": "2.2.0", "github_repo": "alphaseneca/nizi-pos-connector"}),
+                encoding="utf-8",
+            )
+
+            with patch("sys.frozen", True, create=True), patch("sys.executable", str(exe_path)):
+                paths = _dist_config_paths()
+                self.assertIn(resources_dir / "config.json", paths)
+                merged = _load_dist_config_merged()
+                self.assertEqual(merged["version"], "2.2.0")
+                self.assertEqual(load_repo_from_embedded_source(), "alphaseneca/nizi-pos-connector")
+
     def test_api_key_persistence_and_encryption(self):
         import tempfile
         from security import constant_time_compare

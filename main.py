@@ -49,14 +49,27 @@ os.chdir(BASE_DIR)
 
 
 def main():
-    # ── Single-Instance check (Windows only) ─────────────────────────────────
+    # ── Single-Instance check ────────────────────────────────────────────────
     win32_mutex = None
+    posix_lock_file = None
     if getattr(sys, "frozen", False) and os.name == "nt":
         import ctypes
         mutex_name = "NiziPOSConnectorMutex"
         win32_mutex = ctypes.windll.kernel32.CreateMutexW(None, False, mutex_name)
         last_error = ctypes.windll.kernel32.GetLastError()
         if last_error == 183:  # ERROR_ALREADY_EXISTS
+            logger.warning("Another instance of Nizi POS Connector is already running. Exiting.")
+            sys.exit(0)
+    elif getattr(sys, "frozen", False) and os.name != "nt":
+        import fcntl
+        lock_path = config.config_dir / "app.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        posix_lock_file = open(lock_path, "w", encoding="utf-8")
+        try:
+            fcntl.flock(posix_lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            posix_lock_file.write(str(os.getpid()))
+            posix_lock_file.flush()
+        except BlockingIOError:
             logger.warning("Another instance of Nizi POS Connector is already running. Exiting.")
             sys.exit(0)
 

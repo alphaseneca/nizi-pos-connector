@@ -4,6 +4,7 @@ PyInstaller spec for Nizi POS Connector (main app + OTA helper).
 Build with:  pyinstaller build.spec
 """
 
+import json
 import os
 import sys
 import platform
@@ -12,6 +13,20 @@ import platform
 is_mac = platform.system() == "Darwin"
 
 base_dir = os.path.dirname(os.path.abspath(SPEC))
+
+def _read_bundle_version() -> str:
+    env_ver = (os.environ.get("NIZI_BUILD_VERSION") or "").strip()
+    if env_ver:
+        return env_ver
+    try:
+        meta = json.loads(open(os.path.join(base_dir, "config.json"), encoding="utf-8").read())
+        return str(meta.get("version") or "1.0.0").strip() or "1.0.0"
+    except Exception:
+        return "1.0.0"
+
+bundle_version = _read_bundle_version()
+mac_icns = os.path.join(base_dir, "assets", "icon.icns")
+exe_icon = mac_icns if (is_mac and os.path.exists(mac_icns)) else os.path.join(base_dir, "assets", "icon.ico")
 
 main_script    = os.path.join(base_dir, "main.py")
 updater_script = os.path.join(base_dir, "ota", "ota_updater.py")
@@ -99,7 +114,7 @@ exe_main = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=os.path.join(base_dir, 'assets', 'icon.ico'),
+    icon=exe_icon,
 )
 
 #
@@ -140,7 +155,7 @@ exe_updater = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=os.path.join(base_dir, 'assets', 'icon.ico'),
+    icon=exe_icon,
 )
 
 coll = COLLECT(
@@ -160,10 +175,14 @@ if is_mac:
     app = BUNDLE(
         coll,                # Use collective binaries
         name='NiziPOSConnector.app',
-        icon=os.path.join(base_dir, 'assets', 'icon.icns' if os.path.exists(os.path.join(base_dir, 'assets', 'icon.icns')) else 'icon.ico'),
+        icon=exe_icon,
         bundle_identifier='com.yarsatech.nizi-pos-connector',
         info_plist={
+            'CFBundleName': 'Nizi POS Connector',
+            'CFBundleDisplayName': 'Nizi POS Connector',
+            'CFBundleShortVersionString': bundle_version,
+            'CFBundleVersion': bundle_version,
             'LSUIElement': True,
-            'NSHighResolutionCapable': 'True'
+            'NSHighResolutionCapable': True,
         },
     )

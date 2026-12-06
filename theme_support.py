@@ -82,7 +82,11 @@ def get_theme_tokens(is_light: bool) -> dict[str, str | int]:
 
         # Component metrics
         "border_radius_sm": "4px",
-        "font_family": "'Segoe UI', 'Inter', 'Arial', sans-serif",
+        "font_family": (
+            "'-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Helvetica Neue', sans-serif"
+            if platform.system() == "Darwin"
+            else "'Segoe UI', 'Inter', 'Arial', sans-serif"
+        ),
         "font_size_base": "10pt",
         "font_size_sm": "9pt",
         "font_size_xs": "8pt",

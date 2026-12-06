@@ -23,9 +23,14 @@ MAIN_EXE_BASENAME=$(read_config "main_exe_basename")
 APP_NAME="$MAIN_EXE_BASENAME"
 APP_DISPLAY="$APP_FULL_NAME"
 
-# App version can be read from config.json, or passed via second parameter / env var
+# App version can be read from config.json, or passed via parameter ($2 when $1 is dist, or $1)
 APP_VERSION=$(read_config "version")
-APP_VERSION="${2:-${APP_VERSION:-1.0.0}}"
+if [ "$1" = "dist" ] || [ -z "$1" ]; then
+    APP_VERSION="${2:-${APP_VERSION:-1.0.0}}"
+else
+    APP_VERSION="$1"
+fi
+export NIZI_BUILD_VERSION="$APP_VERSION"
 
 echo "============================================="
 echo " Building macOS Installer for $APP_DISPLAY"
@@ -33,24 +38,31 @@ echo " Version: $APP_VERSION"
 echo "============================================="
 
 # --- 2. Setup Virtual Environment & Install Dependencies ---
-echo "Setting up python virtual environment..."
-if [ ! -d "venv" ]; then
-    python3 -m venv venv
+if [ -n "${VIRTUAL_ENV:-}" ] || [ "${CI:-}" = "true" ] || [ "${GITHUB_ACTIONS:-}" = "true" ] || [ "${SKIP_VENV:-0}" = "1" ]; then
+    echo "Using active Python environment ($(python3 --version))..."
+    PYTHON_BIN="python3"
+else
+    echo "Setting up python virtual environment..."
+    if [ ! -d "venv" ]; then
+        python3 -m venv venv
+    fi
+
+    # Activate virtual environment
+    source venv/bin/activate
+
+    echo "Upgrading pip and installing requirements..."
+    pip install --upgrade pip
+    pip install -r requirements.txt
+    PYTHON_BIN="python"
 fi
-
-# Activate virtual environment
-source venv/bin/activate
-
-echo "Upgrading pip and installing requirements..."
-pip install --upgrade pip
-pip install -r requirements.txt
 
 # --- 3. Build macOS Native .icns Icon ---
 echo "Generating macOS native .icns icon..."
-python create_icns.py
+"$PYTHON_BIN" create_icns.py
 
 # --- 4. Build .app Bundle with PyInstaller ---
 echo "Building macOS application bundle with PyInstaller..."
+rm -rf build dist
 pyinstaller --clean -y build.spec
 
 # Verify build output
@@ -59,6 +71,26 @@ if [ ! -d "$APP_BUNDLE_PATH" ]; then
     echo "ERROR: PyInstaller failed to generate .app bundle at '$APP_BUNDLE_PATH'"
     exit 1
 fi
+for required_file in \
+    "$APP_BUNDLE_PATH/Contents/MacOS/${APP_NAME}" \
+    "$APP_BUNDLE_PATH/Contents/MacOS/ota-updater" \
+    "$APP_BUNDLE_PATH/Contents/Resources/config.json" \
+    "$APP_BUNDLE_PATH/Contents/Info.plist"; do
+    if [ ! -e "$required_file" ]; then
+        echo "ERROR: Missing expected bundle file '$required_file'"
+        exit 1
+    fi
+done
+
+# Stamp built version into bundled Resources/config.json without mutating repo config.json
+"$PYTHON_BIN" - <<PY
+import json
+from pathlib import Path
+cfg_path = Path("$APP_BUNDLE_PATH/Contents/Resources/config.json")
+meta = json.loads(cfg_path.read_text(encoding="utf-8"))
+meta["version"] = "$APP_VERSION"
+cfg_path.write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+PY
 echo "✅ Successfully built: $APP_BUNDLE_PATH"
 
 # --- 5. Prepare Package Staging Directory ---
@@ -125,20 +157,22 @@ echo "Current logged-in user: $CURRENT_USER (UID: $USER_ID)"
 if [ "$CURRENT_USER" != "loginwindow" ] && [ -n "$CURRENT_USER" ]; then
     # Unload existing launch agent first to avoid duplicate load errors
     echo "Unloading existing LaunchAgent (if any) as $CURRENT_USER..."
-    sudo -u "$CURRENT_USER" launchctl unload "$PLIST_PATH" >/dev/null 2>&1
-    
+    launchctl bootout "gui/$USER_ID" "$PLIST_PATH" >/dev/null 2>&1 || \
+        sudo -u "$CURRENT_USER" launchctl unload "$PLIST_PATH" >/dev/null 2>&1 || true
+
     # Load the LaunchAgent in the user's GUI session
     echo "Loading LaunchAgent for $CURRENT_USER..."
-    sudo -u "$CURRENT_USER" launchctl load "$PLIST_PATH"
-    
-    # Add to user's Login Items (Open at Login)
+    launchctl bootstrap "gui/$USER_ID" "$PLIST_PATH" >/dev/null 2>&1 || \
+        sudo -u "$CURRENT_USER" launchctl load "$PLIST_PATH"
+
+    # Best-effort Login Item registration (may require Automation TCC approval on newer macOS)
     echo "Adding NiziPOSConnector to Login Items for $CURRENT_USER..."
-    sudo -u "$CURRENT_USER" osascript -e 'tell application "System Events" to delete (every login item whose name is "NiziPOSConnector")' >/dev/null 2>&1
-    sudo -u "$CURRENT_USER" osascript -e 'tell application "System Events" to make new login item at end with properties {path:"/Applications/NiziPOSConnector.app", name:"NiziPOSConnector", hidden:false}' >/dev/null 2>&1
+    sudo -u "$CURRENT_USER" osascript -e 'tell application "System Events" to delete (every login item whose name is "NiziPOSConnector")' >/dev/null 2>&1 || true
+    sudo -u "$CURRENT_USER" osascript -e 'tell application "System Events" to make new login item at end with properties {path:"/Applications/NiziPOSConnector.app", name:"NiziPOSConnector", hidden:false}' >/dev/null 2>&1 || true
 
     # Launch the application immediately
     echo "Launching NiziPOSConnector app for $CURRENT_USER..."
-    sudo -u "$CURRENT_USER" open -a "/Applications/NiziPOSConnector.app"
+    sudo -u "$CURRENT_USER" open -a "/Applications/NiziPOSConnector.app" || true
 else
     echo "No active GUI session found (user is not logged in). Skipping immediate launch."
 fi

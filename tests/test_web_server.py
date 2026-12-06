@@ -202,6 +202,30 @@ class TestWebServerRoutes(unittest.TestCase):
         res = self.client.get("/api/status", headers=ext_headers)
         self.assertEqual(res.status_code, 200)
 
+        # Chrome Private Network Access preflight on allowed origin returns PNA header
+        res_pna = self.client.options(
+            "/api/command",
+            headers={
+                "Origin": good_origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        self.assertEqual(res_pna.status_code, 200)
+        self.assertEqual(res_pna.headers.get("Access-Control-Allow-Private-Network"), "true")
+
+        # Disallowed origin must not receive PNA header
+        res_pna_bad = self.client.options(
+            "/api/command",
+            headers={
+                "Origin": "https://malicious-website.com",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        self.assertEqual(res_pna_bad.status_code, 403)
+        self.assertIsNone(res_pna_bad.headers.get("Access-Control-Allow-Private-Network"))
+
     def test_cors_allow_all_mode(self):
         with patch.object(Config, "cors_mode", new_callable=lambda: "allow_all"):
             any_origin = "https://custom-merchant-erp.org"

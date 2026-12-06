@@ -4,12 +4,24 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional numeric version override (e.g. 2.2.0)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 env:
-  PYTHON_VERSION: "3.12"
+  PYTHON_VERSION: "3.14"
 
 jobs:
   build-macos:
@@ -31,14 +43,51 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Run unit tests
+        shell: bash
+        run: |
+          python - <<'PY'
+          import sys, unittest
+          from pathlib import Path
+
+          has_ext = Path("extension/core/content-core.js").is_file()
+          suite = unittest.defaultTestLoader.discover("tests")
+
+          def filter_suite(s):
+              out = unittest.TestSuite()
+              for item in s:
+                  if isinstance(item, unittest.TestSuite):
+                      out.addTest(filter_suite(item))
+                  elif has_ext or "test_nizi_009" not in item.id():
+                      out.addTest(item)
+              return out
+
+          res = unittest.TextTestRunner(verbosity=2).run(filter_suite(suite))
+          sys.exit(0 if res.wasSuccessful() else 1)
+          PY
+
       - name: Prepare build metadata (config.json)
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
           REPO: ${{ github.repository }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUM: ${{ github.run_number }}
         run: |
-          export VERSION="${TAG#v}"
+          if [[ "$REF" == refs/tags/v* ]]; then
+            export VERSION="${TAG#v}"
+          elif [ -n "$INPUT_VERSION" ]; then
+            export VERSION="$INPUT_VERSION"
+          else
+            export VERSION="2.2.${RUN_NUM}"
+          fi
+          # pkgbuild requires numeric dot-separated version strings
+          PKG_VERSION="$(echo "$VERSION" | sed -E 's/[^0-9.].*$//; s/\.$//')"
+          export PKG_VERSION="${PKG_VERSION:-2.2.0}"
+
           echo "APP_VERSION_STRIPPED=$VERSION" >> "$GITHUB_ENV"
+          echo "MACOS_PKG_VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
 
           python - <<'PY'
           import json, os
@@ -54,16 +103,43 @@ jobs:
           )
           PY
 
-      - name: Generate macOS ICNS icon
-        shell: bash
-        run: |
-          python create_icns.py
-
       - name: Build macOS Installer (.pkg)
         shell: bash
         run: |
           chmod +x build_mac.sh
-          ./build_mac.sh dist "${APP_VERSION_STRIPPED}"
+          ./build_mac.sh dist "${MACOS_PKG_VERSION}"
+
+      - name: Verify macOS bundle and installer package
+        shell: bash
+        run: |
+          PKG_PATH="dist/NiziPOSConnector-Installer-${MACOS_PKG_VERSION}-macOS.pkg"
+          test -f "$PKG_PATH"
+          pkgutil --payload-files "$PKG_PATH" | grep -q "Applications/NiziPOSConnector.app/Contents/MacOS/NiziPOSConnector"
+
+          BUNDLE_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" dist/NiziPOSConnector.app/Contents/Info.plist)
+          echo "Bundle CFBundleShortVersionString: $BUNDLE_VER"
+          test "$BUNDLE_VER" = "${MACOS_PKG_VERSION}"
+
+          # Smoke-test frozen app startup and bundled config.json resolution
+          export HOME="${RUNNER_TEMP}/smoke_home"
+          mkdir -p "$HOME"
+          dist/NiziPOSConnector.app/Contents/MacOS/NiziPOSConnector > "${RUNNER_TEMP}/smoke.log" 2>&1 &
+          APP_PID=$!
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:9121/ >/dev/null 2>&1; then
+              echo "Frozen NiziPOSConnector responded on 127.0.0.1:9121"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:9121/ >/dev/null
+          kill "$APP_PID" 2>/dev/null || true
+          wait "$APP_PID" 2>/dev/null || true
+
+          OTA_LOG="$HOME/Library/Application Support/Nizi POS Connector/ota.log"
+          cat "$OTA_LOG"
+          grep -q "current_version='${APP_VERSION_STRIPPED}'" "$OTA_LOG"
+          grep -q "github_repo='${GITHUB_REPOSITORY}'" "$OTA_LOG"
 
       - name: Create OTA ZIP (exclude ota-updater)
         id: ota_zip
@@ -76,25 +152,19 @@ jobs:
           rm -rf "$STAGING"
           mkdir -p "$STAGING"
 
-          # Copy .app bundle contents (Contents/MacOS) for in-place OTA replacement
-          cp -R dist/NiziPOSConnector.app/Contents/MacOS/* "$STAGING"/
-          rm -f "$STAGING/ota-updater"
+          # Preserve macOS .app bundle layout and symlinks via ditto
+          ditto dist/NiziPOSConnector.app "$STAGING/NiziPOSConnector.app"
+          rm -f "$STAGING/NiziPOSConnector.app/Contents/MacOS/ota-updater"
+          ditto -c -k --sequesterRsrc --keepParent "$STAGING/NiziPOSConnector.app" "$ZIP_NAME"
 
-          export VERSION ZIP_NAME STAGING
+          export VERSION ZIP_NAME
 
           python - <<'PY'
-          import hashlib, json, os, zipfile
+          import hashlib, json, os
           from pathlib import Path
 
-          staging  = Path(os.environ["STAGING"])
           zip_name = os.environ["ZIP_NAME"]
           version  = os.environ["VERSION"]
-
-          with zipfile.ZipFile(zip_name, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-              for p in staging.rglob("*"):
-                  if p.is_dir():
-                      continue
-                  zf.write(p, p.relative_to(staging).as_posix())
 
           data = Path(zip_name).read_bytes()
           sha  = hashlib.sha256(data).hexdigest()
@@ -116,7 +186,17 @@ jobs:
               f.write(f"sha256={sha}\n")
           PY
 
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nizi-pos-connector-macos-${{ env.APP_VERSION_STRIPPED }}
+          path: |
+            dist/NiziPOSConnector-Installer-*-macOS.pkg
+            NiziPOSConnector-macos-ota-*.zip
+            manifest-macos.json
+
       - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -128,7 +208,7 @@ jobs:
           ## Nizi POS Connector ${TAG}
 
           ### Assets
-          - \`NiziPOSConnector-Installer-${VERSION}-macOS.pkg\` — macOS package installer
+          - \`NiziPOSConnector-Installer-${MACOS_PKG_VERSION}-macOS.pkg\` — macOS package installer
           - \`NiziPOSConnector-macos-ota-${VERSION}.zip\` — OTA update bundle (used by the app's auto-updater)
           - \`manifest-macos.json\` — OTA manifest (SHA-256 + asset name)
           EOF
