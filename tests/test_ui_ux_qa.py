@@ -302,7 +302,7 @@ class TestInteractiveComponentsQA(unittest.TestCase):
             dlg._update_key_badge()
             self.assertIn("Auto-Generated", dlg.key_badge.text())
             ss = dlg.key_badge.styleSheet()
-            self.assertTrue("#007AFF" in ss or "#0A84FF" in ss)
+            self.assertTrue("#EF4444" in ss or "#F87171" in ss)
 
         # Custom merchant key mode
         with patch.object(type(dlg.config), "is_custom_api_key", new_callable=lambda: True):

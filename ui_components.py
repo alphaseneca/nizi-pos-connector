@@ -62,8 +62,31 @@ def _resolve_asset_path(filename: str) -> str:
 
 
 def tint_icon(asset_rel_path: str, color_hex: Optional[str] = None, size: int = 16) -> QIcon:
-    """Render an SVG/image icon tinted crisply in monochrome at 2x DPR."""
+    """Render a vector SVG icon crisply at 2x HiDPI and tint it cleanly in monochrome."""
     path = _resolve_asset_path(asset_rel_path)
+    if path.lower().endswith(".svg") and Path(path).is_file():
+        try:
+            from PyQt6.QtSvg import QSvgRenderer
+
+            renderer = QSvgRenderer(path)
+            if renderer.isValid():
+                scale = 2
+                px_size = size * scale
+                pixmap = QPixmap(px_size, px_size)
+                pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(pixmap)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                renderer.render(painter, QRectF(0, 0, px_size, px_size))
+                if color_hex:
+                    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+                    painter.fillRect(pixmap.rect(), QColor(color_hex))
+                painter.end()
+                pixmap.setDevicePixelRatio(scale)
+                return QIcon(pixmap)
+        except Exception:
+            pass
+
     base_icon = QIcon(path)
     if base_icon.isNull() or not color_hex:
         return base_icon

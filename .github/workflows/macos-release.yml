@@ -115,6 +115,7 @@ jobs:
           PKG_PATH="dist/NiziPOSConnector-Installer-${MACOS_PKG_VERSION}-macOS.pkg"
           test -f "$PKG_PATH"
           pkgutil --payload-files "$PKG_PATH" | grep -q "Applications/NiziPOSConnector.app/Contents/MacOS/NiziPOSConnector"
+          pkgutil --payload-files "$PKG_PATH" | grep -q "Applications/NiziPOSConnector.app/Contents/MacOS/nizi-pos-backend"
 
           BUNDLE_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" dist/NiziPOSConnector.app/Contents/Info.plist)
           echo "Bundle CFBundleShortVersionString: $BUNDLE_VER"

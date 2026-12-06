@@ -91,6 +91,27 @@ meta = json.loads(cfg_path.read_text(encoding="utf-8"))
 meta["version"] = "$APP_VERSION"
 cfg_path.write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 PY
+
+# --- 4b. Build & Embed Native SwiftUI Frontend ---
+if [ -d "macos/NiziPOSConnectorApp" ]; then
+    echo "Building native SwiftUI macOS frontend..."
+    SWIFT_ARGS=(-c release)
+    XCODE_PLUGINS="/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"
+    if [ -d "$XCODE_PLUGINS" ]; then
+        SWIFT_ARGS+=(-Xswiftc -plugin-path -Xswiftc "$XCODE_PLUGINS")
+    fi
+    (cd macos/NiziPOSConnectorApp && swift build "${SWIFT_ARGS[@]}")
+    SWIFT_BIN="macos/NiziPOSConnectorApp/.build/release/${APP_NAME}"
+    if [ ! -x "$SWIFT_BIN" ]; then
+        echo "ERROR: SwiftUI build failed to produce '$SWIFT_BIN'"
+        exit 1
+    fi
+    mv "$APP_BUNDLE_PATH/Contents/MacOS/${APP_NAME}" "$APP_BUNDLE_PATH/Contents/MacOS/nizi-pos-backend"
+    cp "$SWIFT_BIN" "$APP_BUNDLE_PATH/Contents/MacOS/${APP_NAME}"
+    chmod +x "$APP_BUNDLE_PATH/Contents/MacOS/${APP_NAME}" "$APP_BUNDLE_PATH/Contents/MacOS/nizi-pos-backend"
+    codesign --force --deep --sign - "$APP_BUNDLE_PATH" >/dev/null 2>&1 || true
+    echo "✅ Embedded native SwiftUI UI + headless backend"
+fi
 echo "✅ Successfully built: $APP_BUNDLE_PATH"
 
 # --- 5. Prepare Package Staging Directory ---

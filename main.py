@@ -25,14 +25,15 @@ from config import APP_NAME, APP_VERSION, config
 
 # Ensure log directory exists
 log_file = config.config_dir / "app.log"
+is_headless = "--headless" in sys.argv
+log_handlers = [logging.FileHandler(log_file, encoding="utf-8")]
+if not is_headless:
+    log_handlers.append(logging.StreamHandler(sys.stdout))
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s  %(levelname)-7s  %(name)s  %(message)s",
     datefmt="%H:%M:%S",
-    handlers=[
-        logging.FileHandler(log_file, encoding='utf-8'),
-        logging.StreamHandler(sys.stdout)
-    ]
+    handlers=log_handlers,
 )
 logger = logging.getLogger("nizi_pos_connector")
 
@@ -62,7 +63,8 @@ def main():
             sys.exit(0)
     elif getattr(sys, "frozen", False) and os.name != "nt":
         import fcntl
-        lock_path = config.config_dir / "app.lock"
+        lock_name = "backend.lock" if "--headless" in sys.argv else "app.lock"
+        lock_path = config.config_dir / lock_name
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         posix_lock_file = open(lock_path, "w", encoding="utf-8")
         try:
@@ -76,6 +78,10 @@ def main():
     logger.info("═" * 50)
     logger.info("  %s starting …", APP_NAME)
     logger.info("═" * 50)
+
+    if "--headless" in sys.argv:
+        from backend_rpc import run_headless_rpc
+        sys.exit(run_headless_rpc())
 
     # Quit handler — called when user clicks "Quit" in system tray
     def on_quit():
