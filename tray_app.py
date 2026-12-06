@@ -53,7 +53,10 @@ class TrayApp(QObject):
         self._device = device_manager
         self._ui_app = ui_app
         self._on_quit = on_quit
-        self._connected = device_manager.connected
+        self._connected = bool(device_manager.connected)
+        self._stopped = False
+        self._icon_cache: dict[bool, QIcon] = {}
+        self._rendered_state: bool | None = None
 
         # Initialize QSystemTrayIcon
         self._tray_icon = QSystemTrayIcon(self)
@@ -72,7 +75,8 @@ class TrayApp(QObject):
         original_callback = device_manager._on_status_change
 
         def _status_wrapper(connected, port):
-            self.status_changed_signal.emit(connected, port or "")
+            if not self._stopped:
+                self.status_changed_signal.emit(bool(connected), port or "")
             if original_callback:
                 original_callback(connected, port)
 
@@ -80,41 +84,48 @@ class TrayApp(QObject):
 
     @pyqtSlot(bool, str)
     def _on_status_changed_main_thread(self, connected: bool, port: str):
-        self._connected = connected
+        if self._stopped:
+            return
+        self._connected = bool(connected)
         self._update_icon()
 
-    def _update_icon(self):
-        """Update the tray icon image to reflect connection state."""
+    def _build_tray_icon(self, connected: bool) -> QIcon:
+        cached = self._icon_cache.get(connected)
+        if cached is not None:
+            return cached
+
         from ui_components import _resolve_asset_path
         icon_path = _resolve_asset_path("icon.ico")
-        
         if os.path.exists(icon_path):
             try:
                 img = Image.open(icon_path)
-                if not self._connected:
-                    # Convert to grayscale but preserve alpha channel
+                if not connected:
                     if img.mode != "RGBA":
                         img = img.convert("RGBA")
-                    # Split into R, G, B, A
-                    r, g, b, a = img.split()
-                    # Convert RGB part to grayscale
+                    _, _, _, a = img.split()
                     gray = img.convert("L")
-                    # Merge back: use the same gray for R, G, B channels, keep original A
                     img = Image.merge("RGBA", (gray, gray, gray, a))
-                
-                # Convert PIL Image to QIcon via bytes
                 byte_array = io.BytesIO()
                 img.save(byte_array, format="PNG")
                 from PyQt6.QtGui import QPixmap
                 pixmap = QPixmap()
                 pixmap.loadFromData(byte_array.getvalue())
-                self._tray_icon.setIcon(QIcon(pixmap))
+                icon = QIcon(pixmap)
+                self._icon_cache[connected] = icon
+                return icon
             except Exception as e:
                 logger.error(f"Failed to process tray icon: {e}")
-                self._tray_icon.setIcon(_create_qicon(self._connected))
-        else:
-            self._tray_icon.setIcon(_create_qicon(self._connected))
-            
+
+        fallback = _create_qicon(connected)
+        self._icon_cache[connected] = fallback
+        return fallback
+
+    def _update_icon(self):
+        """Update the tray icon image to reflect connection state."""
+        if self._stopped or self._rendered_state is self._connected:
+            return
+        self._rendered_state = self._connected
+        self._tray_icon.setIcon(self._build_tray_icon(self._connected))
         tip = f"{APP_NAME} — Connected" if self._connected else f"{APP_NAME} — Disconnected"
         self._tray_icon.setToolTip(tip)
 
@@ -158,6 +169,7 @@ class TrayApp(QObject):
     def _on_exit(self):
         """Menu: Quit the application."""
         logger.info("Tray: quit requested")
+        self._stopped = True
         self._tray_icon.hide()
         if self._on_quit:
             self._on_quit()
@@ -194,4 +206,5 @@ class TrayApp(QObject):
 
     def stop(self):
         """Stop the tray icon programmatically."""
+        self._stopped = True
         self._tray_icon.hide()

@@ -1703,7 +1703,7 @@ class TrayFlyout(QWidget):
         self.apply_theme()
 
     def apply_theme(self):
-        """Re-apply light/dark stylesheet and re-tint all icons cleanly at runtime."""
+        """Re-apply light/dark stylesheet and re-tint all icons cleanly in one atomic repaint."""
         _base = Path(__file__).resolve().parent
         _arrow = (_base / "assets" / "dropdown_arrow.svg").as_posix()
         app = QApplication.instance()
@@ -1712,36 +1712,57 @@ class TrayFlyout(QWidget):
         self.theme_tokens = get_theme_tokens(self._light_theme)
         c = self.theme_tokens
 
-        self.setStyleSheet(get_flyout_stylesheet(self._light_theme, _arrow))
-        self.mode_segmented.set_theme(self._light_theme)
-        self.page_selector.set_theme(self._light_theme)
-        self._update_theme_toggle_icon()
+        self.setUpdatesEnabled(False)
+        try:
+            self.setStyleSheet(get_flyout_stylesheet(self._light_theme, _arrow))
+            self.mode_segmented.set_theme(self._light_theme)
+            self.page_selector.set_theme(self._light_theme)
+            self._update_theme_toggle_icon()
 
-        self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
-        self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
-        self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
-        self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
-        self.btn_select_wallpaper.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
-        self.btn_select_preview.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
-        self.btn_open_log.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
-        self.btn_refresh_log.setIcon(_get_icon("refresh", str(c["text_primary"]), size=15))
-        self.btn_idle.setIcon(_get_icon("bedtime", str(c["text_secondary"]), size=15))
-        self.btn_wake.setIcon(_get_icon("light_mode", str(c["text_secondary"]), size=15))
-        self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["warning_text"]), size=15))
-        self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["success_text"]), size=15))
-        self.btn_restart.setIcon(_get_icon("restart_alt", str(c["warning_text"]), size=15))
-        self.btn_format.setIcon(_get_icon("delete_forever", str(c["danger_text"]), size=15))
-        self.btn_update_language.setIcon(_get_icon("download", str(c["text_primary"]), size=15))
-        self.btn_buzzer_on.setIcon(_get_icon("notifications", str(c["text_primary"]), size=15))
-        self.btn_buzzer_off.setIcon(_get_icon("notifications_off", str(c["text_primary"]), size=15))
-        self.btn_ble_change_pin.setIcon(_get_icon("key", str(c["text_primary"]), size=15))
-        self.btn_ble_reset_pin.setIcon(_get_icon("lock_reset", str(c["text_primary"]), size=15))
-        self._update_ble_buttons_style(getattr(self, "_ble_is_on", False))
-        if hasattr(self, "_wall_title"):
-            self._wall_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
-        if hasattr(self, "_temp_title"):
-            self._temp_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
-        self._on_status_updated(self.device.connected, self.device.port or "")
+            self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
+            self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
+            self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
+            self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
+            self.btn_select_wallpaper.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
+            self.btn_select_preview.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
+            self.btn_open_log.setIcon(_get_icon("folder_open", str(c["text_primary"]), size=15))
+            self.btn_refresh_log.setIcon(_get_icon("refresh", str(c["text_primary"]), size=15))
+            self.btn_idle.setIcon(_get_icon("bedtime", str(c["text_secondary"]), size=15))
+            self.btn_wake.setIcon(_get_icon("light_mode", str(c["text_secondary"]), size=15))
+            self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["warning_text"]), size=15))
+            self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["success_text"]), size=15))
+            self.btn_restart.setIcon(_get_icon("restart_alt", str(c["warning_text"]), size=15))
+            self.btn_format.setIcon(_get_icon("delete_forever", str(c["danger_text"]), size=15))
+            self.btn_update_language.setIcon(_get_icon("download", str(c["text_primary"]), size=15))
+            self.btn_buzzer_on.setIcon(_get_icon("notifications", str(c["text_primary"]), size=15))
+            self.btn_buzzer_off.setIcon(_get_icon("notifications_off", str(c["text_primary"]), size=15))
+            self.btn_ble_change_pin.setIcon(_get_icon("key", str(c["text_primary"]), size=15))
+            self.btn_ble_reset_pin.setIcon(_get_icon("lock_reset", str(c["text_primary"]), size=15))
+            self._update_ble_buttons_style(getattr(self, "_ble_is_on", False))
+            if hasattr(self, "_wall_title"):
+                self._wall_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
+            if hasattr(self, "_temp_title"):
+                self._temp_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
+            self._refresh_status_theme_colors()
+        finally:
+            self.setUpdatesEnabled(True)
+            self.update()
+
+    def _refresh_status_theme_colors(self):
+        """Update status card colors/icons on theme change without re-querying device or resizing window."""
+        c = self.theme_tokens
+        connected = bool(self.device.connected)
+        dot_color = c["success"] if connected else c["placeholder"]
+        self.status_dot.setStyleSheet(f"background-color: {dot_color}; border-radius: 5px;")
+        self.status_label.setStyleSheet(f"color: {c['text_primary']}; font-size: 11.5pt; font-weight: 700;")
+        self.update_available_label.setStyleSheet(
+            f"color: {c['warning_text']}; font-size: 8.5pt; font-weight: 600; background: transparent;"
+        )
+        if connected:
+            self.btn_action.setIcon(_get_icon("power_settings_new", str(c["text_primary"]), size=15))
+        else:
+            self.btn_action.setIcon(_get_icon("bolt", "#ffffff", size=15))
+        self.btn_action.setIconSize(QSize(15, 15))
 
     def _apply_device_screen_profile(self):
         device_id = (getattr(self.device, "device_id", None) or "").upper().replace("_", "")
