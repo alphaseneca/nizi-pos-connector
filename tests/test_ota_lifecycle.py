@@ -27,6 +27,7 @@ from ota.ota_updater import (
     _find_app_root,
     _is_install_dir_writable,
     _is_macos_bundle_writable,
+    _preserve_installed_entry,
     _resolve_main_exe_path,
     _terminate_posix_app_processes,
     main as ota_updater_main,
@@ -314,6 +315,19 @@ class TestOtaLifecycleEngine(unittest.TestCase):
         extracted_bin = extract_root / "NiziPOSConnector"
         self.assertTrue(os.access(extracted_bin, os.X_OK))
         self.assertTrue(_is_install_dir_writable(str(extract_root)))
+
+    def test_windows_ota_preserves_uninstaller_entries(self):
+        """Windows OTA swaps must preserve ota-updater.exe and Inno Setup unins* files."""
+        with patch("ota.ota_updater.sys.platform", "win32"):
+            self.assertTrue(_preserve_installed_entry("ota-updater.exe", "ota-updater.exe", False))
+            self.assertTrue(_preserve_installed_entry("unins000.exe", "ota-updater.exe", False))
+            self.assertTrue(_preserve_installed_entry("unins000.dat", "ota-updater.exe", False))
+            self.assertFalse(_preserve_installed_entry("NiziPOSConnector.exe", "ota-updater.exe", False))
+            self.assertFalse(_preserve_installed_entry("_internal", "ota-updater.exe", False))
+
+        with patch("ota.ota_updater.sys.platform", "linux"):
+            self.assertTrue(_preserve_installed_entry("ota-updater", "ota-updater", False))
+            self.assertFalse(_preserve_installed_entry("unins000.exe", "ota-updater", False))
 
 
 if __name__ == "__main__":

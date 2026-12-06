@@ -61,6 +61,17 @@ def _show_error_box(text: str, caption: str = OTA_HELPER_CAPTION):
             pass
 
 
+def _preserve_installed_entry(entry: str, updater_exe_name_lower: str, is_mac_bundle: bool) -> bool:
+    if is_mac_bundle:
+        return False
+    lower = entry.lower()
+    if lower == updater_exe_name_lower:
+        return True
+    if sys.platform.startswith("win") and lower.startswith("unins"):
+        return True
+    return False
+
+
 def _safe_delete_entry(path: str):
     if os.path.isfile(path) or os.path.islink(path):
         os.unlink(path)
@@ -571,7 +582,7 @@ def main():
 
         logger.info(f"Backing up old install to: {backup_dir}")
         for entry in os.listdir(target_dir):
-            if not is_mac_bundle and entry.lower() == updater_exe_name_lower:
+            if _preserve_installed_entry(entry, updater_exe_name_lower, is_mac_bundle):
                 continue
             src = os.path.join(target_dir, entry)
             if log_file_abs and os.path.abspath(src).lower() == log_file_abs.lower():
@@ -583,8 +594,8 @@ def main():
         # Copy the new app contents into target_dir.
         logger.info(f"Installing new files into: {target_dir}")
         for entry in os.listdir(app_root):
-            if not is_mac_bundle and entry.lower() == updater_exe_name_lower:
-                # Safety: never overwrite the running updater.
+            if _preserve_installed_entry(entry, updater_exe_name_lower, is_mac_bundle):
+                # Safety: never overwrite the running updater or Inno Setup uninstaller.
                 continue
 
             src = os.path.join(app_root, entry)
@@ -630,9 +641,9 @@ def main():
         # Restore previous install if we already moved files.
         if backup_dir and os.path.isdir(backup_dir):
             try:
-                # Remove partially installed new files (keep updater).
+                # Remove partially installed new files (keep updater and uninstaller).
                 for entry in os.listdir(target_dir):
-                    if not _is_macos_app_bundle(target_dir) and entry.lower() == updater_exe_name_lower:
+                    if _preserve_installed_entry(entry, updater_exe_name_lower, is_mac_bundle):
                         continue
                     dst = os.path.join(target_dir, entry)
                     _safe_delete_entry(dst)
