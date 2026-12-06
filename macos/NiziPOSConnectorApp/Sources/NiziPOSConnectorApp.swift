@@ -116,16 +116,6 @@ struct ConnectorPanelView: View {
                     .buttonStyle(.borderless)
                     .help("Open Control Window")
                 }
-
-                Button {
-                    showSettingsSheet = true
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .help("Settings")
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -364,7 +354,7 @@ struct ConnectorPanelView: View {
             Button("Dismiss", role: .cancel) {}
             Button("Change PIN") { showChangePinFromAlert = true }
         } message: {
-            Text("Terminal Bluetooth interface is using the factory default PIN. Configure a secure 6-digit PIN to prevent unauthorized pairings.")
+            Text("Update the factory 6-digit Bluetooth PIN.")
         }
         .confirmationDialog("Exit Nizi POS Connector", isPresented: $showQuitConfirm, titleVisibility: .visible) {
             Button("Exit", role: .destructive) {
@@ -373,7 +363,7 @@ struct ConnectorPanelView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Terminates active hardware connections and background API services.")
+            Text("Disconnect hardware and stop the local service?")
         }
     }
 }

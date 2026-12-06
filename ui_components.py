@@ -680,10 +680,7 @@ class CustomApiKeyDialog(QDialog):
             f"color:{colors['text_primary']}; font-size: 13pt; font-weight: 700; letter-spacing: -0.2px;"
         )
 
-        info_lbl = QLabel(
-            "Configure a merchant-managed secret key for this connector terminal. "
-            "Must be 16–32 characters with verified entropy, avoiding repetitive or sequential character patterns."
-        )
+        info_lbl = QLabel("Enter a 16–32 character secret key.")
         info_lbl.setWordWrap(True)
         info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt; line-height: 1.35;")
 
@@ -847,11 +844,6 @@ class SettingsDialog(QDialog):
         key_header_row.addWidget(self.key_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         auth_layout.addLayout(key_header_row)
 
-        key_desc_lbl = QLabel("Authentication credential for connected applications and browser extensions.")
-        key_desc_lbl.setWordWrap(True)
-        key_desc_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8.5pt;")
-        auth_layout.addWidget(key_desc_lbl)
-
         key_primary_row = QHBoxLayout()
         key_primary_row.setSpacing(8)
 
@@ -884,10 +876,7 @@ class SettingsDialog(QDialog):
         legacy_title.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
         legacy_layout.addWidget(legacy_title)
 
-        legacy_desc = QLabel(
-            "Standard merchants use the auto-generated 256-bit token. "
-            "Configure a custom key only if your third-party software requires a fixed pre-shared credential."
-        )
+        legacy_desc = QLabel("Optional fixed key (default: auto-generated 256-bit).")
         legacy_desc.setWordWrap(True)
         legacy_desc.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8.5pt; line-height: 1.3;")
         legacy_layout.addWidget(legacy_desc)
@@ -1149,7 +1138,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Save Settings",
             headline_text="Save Origin Policy",
-            info_text="Apply the updated CORS origin policy to incoming local HTTP and WebSocket requests.",
+            info_text="Update allowed CORS origins?",
             yes_text="Save",
             no_text="Cancel",
         )

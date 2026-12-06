@@ -76,15 +76,11 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("API Authentication")
-                } footer: {
-                    Text("Authentication credential for connected applications and browser extensions.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
                 }
 
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Standard merchants use the auto-generated 256-bit token. Configure a custom key only if your third-party software requires a fixed pre-shared credential.")
+                        Text("Optional fixed key (default: auto-generated 256-bit).")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
 
@@ -196,7 +192,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Invalidates the active API key immediately. Connected applications and browser extensions must be reconfigured.")
+            Text("Replaces the active key immediately.")
         }
         .alert("Revert to Auto-Generated Key", isPresented: $showRevertAlert) {
             Button("Cancel", role: .cancel) {}
@@ -209,7 +205,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Invalidates the active custom merchant key and restores a 256-bit auto-generated credential.")
+            Text("Restores an auto-generated key immediately.")
         }
         .alert("Save Origin Policy", isPresented: $showSaveConfirm) {
             Button("Cancel", role: .cancel) {}
@@ -226,7 +222,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Apply the updated CORS origin policy to incoming local HTTP and WebSocket requests.")
+            Text("Update allowed CORS origins?")
         }
     }
 }
@@ -244,7 +240,7 @@ struct CustomApiKeySheet: View {
                 .font(.system(size: 16, weight: .bold))
                 .tracking(-0.2)
 
-            Text("Configure a merchant-managed secret key for this connector terminal. Must be 16–32 characters with verified entropy, avoiding repetitive or sequential character patterns.")
+            Text("Enter a 16–32 character secret key.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 
@@ -411,7 +407,7 @@ struct OtaUpdateSheet: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Download and install the latest verified Nizi POS Connector release for macOS.")
+                    Text("Install v\(ota.latestVersion) now?")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }

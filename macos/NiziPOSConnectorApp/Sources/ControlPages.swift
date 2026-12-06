@@ -84,7 +84,7 @@ struct QuickActionsPage: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Erases stored device images and resets flash storage on the connected terminal.")
+            Text("Erase stored images and reset flash storage?")
         }
     }
 }
@@ -346,7 +346,7 @@ struct DeviceConfigPage: View {
                 }
             }
         } message: {
-            Text("Restores the Bluetooth interface to the factory MAC-derived PIN and reboots the hardware device.")
+            Text("Restore the factory Bluetooth PIN and reboot?")
         }
     }
 }
