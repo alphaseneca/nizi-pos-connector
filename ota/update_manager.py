@@ -271,8 +271,6 @@ class UpdateManager:
             info_text=f"Installed version: {current_version}\nAvailable version: {latest_version}\n\nDownload and install the release package now.",
             yes_text="Update Now",
             no_text="Later",
-            min_width=460,
-            min_height=180
         )
         dlg.exec()
 
@@ -283,8 +281,6 @@ class UpdateManager:
             parent=parent_widget,
             title=UPDATE_WINDOW_TITLE,
             label_text="Preparing update...",
-            min_width=480,
-            min_height=210
         )
         progress.show()
 

@@ -59,7 +59,7 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         return dialog.height() - btn_bottom
 
     def test_modern_prompt_dialog_geometry_and_clearance(self):
-        """Prompt dialog must have >=420px width, >=36px button height, and >=24px bottom clearance."""
+        """Prompt dialog must maintain compact width (>=340px), >=36px button height, and >=20px bottom clearance."""
         dlg = ModernPromptDialog(
             title="Exit",
             headline_text="Exit Nizi POS Connector",
@@ -70,8 +70,8 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         dlg.show()
         app.processEvents()
 
-        self.assertGreaterEqual(dlg.width(), 420)
-        self.assertGreaterEqual(dlg.height(), 160)
+        self.assertGreaterEqual(dlg.width(), 340)
+        self.assertLessEqual(dlg.width(), 400)
 
         yes_btn = dlg.findChild(QPushButton, "yesBtn")
         no_btn = dlg.findChild(QPushButton, "noBtn")
@@ -85,17 +85,18 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         # Vertical bottom clearance
         clearance = self._get_bottom_clearance(dlg, yes_btn)
         self.assertGreaterEqual(
-            clearance, 24, f"Prompt bottom clearance {clearance}px is less than 24px requirement"
+            clearance, 20, f"Prompt bottom clearance {clearance}px is less than 20px requirement"
         )
         dlg.close()
 
     def test_custom_api_key_dialog_geometry_and_clearance(self):
-        """Custom API Key dialog must maintain >=480px width, >=36px button height, and >=24px bottom clearance."""
+        """Custom API Key dialog must maintain compact width (>=380px), >=36px button height, and >=20px bottom clearance."""
         dlg = CustomApiKeyDialog()
         dlg.show()
         app.processEvents()
 
-        self.assertGreaterEqual(dlg.width(), 480)
+        self.assertGreaterEqual(dlg.width(), 380)
+        self.assertLessEqual(dlg.width(), 440)
 
         save_btn = dlg.findChild(QPushButton, "saveBtn")
         cancel_btn = dlg.findChild(QPushButton, "cancelBtn")
@@ -107,17 +108,18 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
 
         clearance = self._get_bottom_clearance(dlg, save_btn)
         self.assertGreaterEqual(
-            clearance, 24, f"Custom API Key bottom clearance {clearance}px is less than 24px requirement"
+            clearance, 20, f"Custom API Key bottom clearance {clearance}px is less than 20px requirement"
         )
         dlg.close()
 
     def test_ble_change_pin_dialog_geometry_and_clearance(self):
-        """Change BLE PIN dialog must maintain >=420px width, >=36px button height, and >=24px bottom clearance."""
+        """Change BLE PIN dialog must maintain compact width (>=350px), >=36px button height, and >=20px bottom clearance."""
         dlg = BleChangePinDialog()
         dlg.show()
         app.processEvents()
 
-        self.assertGreaterEqual(dlg.width(), 420)
+        self.assertGreaterEqual(dlg.width(), 350)
+        self.assertLessEqual(dlg.width(), 410)
 
         change_btn = dlg.findChild(QPushButton, "yesBtn")
         cancel_btn = dlg.findChild(QPushButton, "noBtn")
@@ -129,17 +131,18 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
 
         clearance = self._get_bottom_clearance(dlg, change_btn)
         self.assertGreaterEqual(
-            clearance, 24, f"Change PIN bottom clearance {clearance}px is less than 24px requirement"
+            clearance, 20, f"Change PIN bottom clearance {clearance}px is less than 20px requirement"
         )
         dlg.close()
 
     def test_settings_dialog_geometry_and_clearance(self):
-        """Settings dialog must maintain >=500px width, >=36px button height, and >=24px bottom clearance."""
+        """Settings dialog must maintain compact width (>=440px), >=36px button height, and >=18px bottom clearance."""
         dlg = SettingsDialog()
         dlg.show()
         app.processEvents()
 
-        self.assertGreaterEqual(dlg.width(), 500)
+        self.assertGreaterEqual(dlg.width(), 440)
+        self.assertLessEqual(dlg.width(), 500)
 
         save_btn = dlg.findChild(QPushButton, "saveBtn")
         cancel_btn = dlg.findChild(QPushButton, "cancelBtn")
@@ -151,15 +154,33 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
 
         clearance = self._get_bottom_clearance(dlg, save_btn)
         self.assertGreaterEqual(
-            clearance, 24, f"Settings bottom clearance {clearance}px is less than 24px requirement"
+            clearance, 18, f"Settings bottom clearance {clearance}px is less than 18px requirement"
         )
         dlg.close()
 
     def test_modern_progress_dialog_touch_targets(self):
         """Progress dialog cancel button meets touch target height requirements."""
-        dlg = ModernProgressDialog(title="Software Update", label_text="Downloading...", min_width=440)
-        self.assertGreaterEqual(dlg.minimumWidth(), 440)
+        dlg = ModernProgressDialog(title="Software Update", label_text="Downloading...", min_width=360)
+        self.assertGreaterEqual(dlg.minimumWidth(), 360)
         dlg.close()
+
+    def test_settings_dialog_live_theme_refresh_updates_all_titles(self):
+        """Switching theme inside SettingsDialog updates every title/label inline color cleanly."""
+        dlg = SettingsDialog()
+        try:
+            dark_primary = get_theme_tokens(False)["text_primary"].lower()
+            light_primary = get_theme_tokens(True)["text_primary"].lower()
+            dlg._on_theme_segmented_changed(2)  # Dark
+            self.assertIn(dark_primary, dlg._key_section_lbl.styleSheet().lower())
+            self.assertIn(dark_primary, dlg._legacy_title.styleSheet().lower())
+            self.assertIn(dark_primary, dlg._policy_lbl.styleSheet().lower())
+            dlg._on_theme_segmented_changed(1)  # Light
+            self.assertIn(light_primary, dlg._key_section_lbl.styleSheet().lower())
+            self.assertIn(light_primary, dlg._legacy_title.styleSheet().lower())
+            self.assertIn(light_primary, dlg._policy_lbl.styleSheet().lower())
+        finally:
+            dlg._on_theme_segmented_changed(0)  # Restore auto
+            dlg.close()
 
 
 class TestThemeDesignSystemQA(unittest.TestCase):
@@ -418,8 +439,8 @@ class TestVisualSmokeRenderingQA(unittest.TestCase):
 
                     pixmap = dlg.grab()
                     self.assertFalse(pixmap.isNull())
-                    self.assertGreater(pixmap.width(), 350)
-                    self.assertGreater(pixmap.height(), 150)
+                    self.assertGreaterEqual(pixmap.width(), 340)
+                    self.assertGreaterEqual(pixmap.height(), 130)
 
                     out_file = self.artifacts_dir / f"{name}.png"
                     saved = pixmap.save(out_file.as_posix())
