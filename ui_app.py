@@ -301,7 +301,7 @@ class TrayFlyout(QWidget):
         conn_top.addLayout(status_text_col, 1)
 
         self.btn_action = CenteredPushButton("Connect Now")
-        self.btn_action.setIcon(_get_icon("power", "#ffffff", size=16))
+        self.btn_action.setIcon(_get_icon("link", "#ffffff", size=16))
         self.btn_action.setIconSize(QSize(16, 16))
         self.btn_action.setObjectName("connectBtn")
         self.btn_action.setFixedHeight(32)
@@ -1839,9 +1839,9 @@ class TrayFlyout(QWidget):
             f"color: {c['warning_text']}; font-size: 8.5pt; font-weight: 600; background: transparent;"
         )
         if connected:
-            self.btn_action.setIcon(_get_icon("power_off", str(c["text_primary"]), size=16))
+            self.btn_action.setIcon(_get_icon("link_off", str(c["text_primary"]), size=16))
         else:
-            self.btn_action.setIcon(_get_icon("power", "#ffffff", size=16))
+            self.btn_action.setIcon(_get_icon("link", "#ffffff", size=16))
         self.btn_action.setIconSize(QSize(16, 16))
 
     def _apply_device_screen_profile(self):
@@ -1918,7 +1918,7 @@ class TrayFlyout(QWidget):
                 self.btn_update_firmware.setVisible(False)
 
             self.btn_action.setText("Disconnect")
-            self.btn_action.setIcon(_get_icon("power_off", str(c["text_primary"]), size=16))
+            self.btn_action.setIcon(_get_icon("link_off", str(c["text_primary"]), size=16))
             self.btn_action.setIconSize(QSize(16, 16))
             self.btn_action.setObjectName("disconnectBtn")
             self.btn_action.setStyleSheet("")
@@ -1949,7 +1949,7 @@ class TrayFlyout(QWidget):
             self.update_available_label.setVisible(False)
             self.btn_update_firmware.setVisible(False)
             self.btn_action.setText("Connect Now")
-            self.btn_action.setIcon(_get_icon("power", "#ffffff", size=16))
+            self.btn_action.setIcon(_get_icon("link", "#ffffff", size=16))
             self.btn_action.setIconSize(QSize(16, 16))
             self.btn_action.setObjectName("connectBtn")
             self.btn_action.setStyleSheet("")

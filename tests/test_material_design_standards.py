@@ -49,6 +49,8 @@ class TestMaterialDesignStandards(unittest.TestCase):
             "content_copy.svg",
             "power.svg",
             "power_off.svg",
+            "link.svg",
+            "link_off.svg",
             "bolt.svg",
             "power_settings_new.svg",
             "logout.svg",
