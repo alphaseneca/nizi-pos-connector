@@ -269,12 +269,11 @@ QLabel#headerSubtitle {{
 QLabel#versionLabel {{
     font-family: {c['mono_family']};
     font-size: 8pt;
-    font-weight: 600;
+    font-weight: 500;
     color: {c['text_muted']};
-    background-color: {c['tertiary_bg']};
-    border: 1px solid {c['border']};
-    border-radius: 8px;
-    padding: 2px 8px;
+    background: transparent;
+    border: none;
+    padding: 0px 2px;
 }}
 QLabel#sectionHeader {{
     font-size: 8pt;
@@ -337,7 +336,7 @@ QFrame#statusCard, QFrame#groupedCard {{
 }}
 QFrame#updateBanner {{
     background-color: {c['warning_bg']};
-    border: 1px solid {c['warning_border']};
+    border: none;
     border-radius: {c['border_radius_md']};
 }}
 QFrame#separator, QFrame#hairline {{
@@ -497,26 +496,26 @@ QPushButton#tonalBtn:hover {{ background-color: {c['selection_bg']}; }}
 QPushButton#dangerBtn {{
     font-size: 9.5pt;
     padding: 0px 14px;
-    background-color: {c['danger_bg']};
+    background-color: {c['secondary_bg']};
     color: {c['danger_text']};
-    border: 1px solid {c['danger_border']};
+    border: 1px solid {c['border']};
     border-radius: {c['border_radius_md']};
     font-weight: 600;
     min-height: 30px;
 }}
-QPushButton#dangerBtn:hover {{ background-color: {c['danger_hover_bg']}; }}
+QPushButton#dangerBtn:hover {{ background-color: {c['danger_bg']}; border-color: {c['danger_border']}; }}
 
 QPushButton#warningBtn {{
     font-size: 9.5pt;
     padding: 0px 14px;
-    background-color: {c['warning_bg']};
-    color: {c['warning_text']};
-    border: 1px solid {c['warning_border']};
+    background-color: {c['secondary_bg']};
+    color: {c['text_primary']};
+    border: 1px solid {c['border']};
     border-radius: {c['border_radius_md']};
-    font-weight: 600;
+    font-weight: 500;
     min-height: 26px;
 }}
-QPushButton#warningBtn:hover {{ background-color: {c['warning_hover_bg']}; }}
+QPushButton#warningBtn:hover {{ background-color: {c['secondary_hover_bg']}; border-color: {c['border_hover']}; }}
 
 QPushButton#ghostBtn {{
     font-size: 9pt;

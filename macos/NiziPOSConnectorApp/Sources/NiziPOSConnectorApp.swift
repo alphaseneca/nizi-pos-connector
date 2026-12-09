@@ -173,7 +173,9 @@ struct ConnectorPanelView: View {
                                     Text(backend.connected ? "Connected" : "Disconnected")
                                         .font(.system(size: 13, weight: .semibold))
                                     if backend.connected {
-                                        let fw = backend.firmwareId.map { " · FW \($0)" } ?? ""
+                                        let fw = backend.firmwareId.map {
+                                            " · v\($0.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")))"
+                                        } ?? ""
                                         Text("\(backend.port ?? "Serial")\(fw)")
                                             .font(.system(size: 11, design: .monospaced))
                                             .foregroundStyle(.secondary)

@@ -108,6 +108,7 @@ class TrayFlyout(QWidget):
     status_updated = pyqtSignal(bool, str)
     upload_status_updated = pyqtSignal(str, str, bool)
     wallpaper_upload_status_updated = pyqtSignal(str, str, bool)
+    wallpaper_progress_updated = pyqtSignal(int)
     toggle_visibility = pyqtSignal()
     languages_loaded = pyqtSignal(list)
     device_settings_loaded = pyqtSignal(dict)
@@ -149,6 +150,7 @@ class TrayFlyout(QWidget):
         self.status_updated.connect(self._on_status_updated)
         self.upload_status_updated.connect(self._on_upload_status)
         self.wallpaper_upload_status_updated.connect(self._on_wallpaper_upload_status)
+        self.wallpaper_progress_updated.connect(self._on_wallpaper_upload_progress)
         self.toggle_visibility.connect(self._toggle_internal)
         self.languages_loaded.connect(self._on_languages_loaded)
         self.device_settings_loaded.connect(self._on_device_settings_loaded)
@@ -325,8 +327,8 @@ class TrayFlyout(QWidget):
         self.btn_update_firmware = CenteredPushButton("Open Update Page")
         self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
         self.btn_update_firmware.setIconSize(QSize(14, 14))
-        self.btn_update_firmware.setObjectName("warningBtn")
-        self.btn_update_firmware.setFixedHeight(28)
+        self.btn_update_firmware.setObjectName("secondaryBtn")
+        self.btn_update_firmware.setFixedHeight(26)
         self.btn_update_firmware.clicked.connect(self._open_firmware_update_page)
         banner_layout.addWidget(self.btn_update_firmware)
 
@@ -609,25 +611,39 @@ class TrayFlyout(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(8)
 
         # Section 1: Persistent Wallpaper
         wall_card = InsetGroupedCard(object_name="statusCard")
         wall_card_layout = QVBoxLayout(wall_card)
-        wall_card_layout.setContentsMargins(14, 12, 14, 14)
-        wall_card_layout.setSpacing(8)
+        wall_card_layout.setContentsMargins(12, 10, 12, 10)
+        wall_card_layout.setSpacing(6)
 
-        wall_title = QLabel("Wallpaper Image (Saves on Device)")
+        wall_title = QLabel("Wallpaper")
         wall_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
         self._wall_title = wall_title
         wall_card_layout.addWidget(wall_title)
 
         self.wallpaper_file_path = None
 
-        wall_card_layout.addWidget(self._make_field_label("Wallpaper Slot"))
+        wall_opts_grid = QGridLayout()
+        wall_opts_grid.setContentsMargins(0, 0, 0, 0)
+        wall_opts_grid.setHorizontalSpacing(8)
+        wall_opts_grid.setVerticalSpacing(2)
+
+        wall_opts_grid.addWidget(self._make_field_label("Wallpaper Slot"), 0, 0)
+        wall_opts_grid.addWidget(self._make_field_label("Screen Size"), 0, 1)
+
         self.wallpaper_slot = SafeComboBox()
-        self.wallpaper_slot.addItems(["IMG1 — Primary", "IMG2 — Secondary (for Cycle mode)"])
-        wall_card_layout.addWidget(self.wallpaper_slot)
+        self.wallpaper_slot.addItems(["IMG1 — Primary", "IMG2 — Secondary"])
+        wall_opts_grid.addWidget(self.wallpaper_slot, 1, 0)
+
+        self.wallpaper_size = SafeComboBox()
+        self.wallpaper_size.addItems(["B30/B31 (240×320)", "B32/B33 (320×480)"])
+        wall_opts_grid.addWidget(self.wallpaper_size, 1, 1)
+        wall_opts_grid.setColumnStretch(0, 1)
+        wall_opts_grid.setColumnStretch(1, 1)
+        wall_card_layout.addLayout(wall_opts_grid)
 
         wall_picker_row = QHBoxLayout()
         wall_picker_row.setContentsMargins(0, 2, 0, 2)
@@ -636,12 +652,12 @@ class TrayFlyout(QWidget):
         self.wallpaper_preview = QLabel("No Image")
         self.wallpaper_preview.setObjectName("imagePreview")
         self.wallpaper_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.wallpaper_preview.setFixedSize(96, 76)
+        self.wallpaper_preview.setFixedSize(68, 56)
         wall_picker_row.addWidget(self.wallpaper_preview)
 
         wall_picker_col = QVBoxLayout()
         wall_picker_col.setContentsMargins(0, 0, 0, 0)
-        wall_picker_col.setSpacing(6)
+        wall_picker_col.setSpacing(4)
         wall_picker_col.addStretch()
 
         self.wallpaper_label = QLabel("No wallpaper selected")
@@ -660,11 +676,6 @@ class TrayFlyout(QWidget):
         wall_picker_row.addLayout(wall_picker_col, 1)
         wall_card_layout.addLayout(wall_picker_row)
 
-        wall_card_layout.addWidget(self._make_field_label("Screen Size"))
-        self.wallpaper_size = SafeComboBox()
-        self.wallpaper_size.addItems(["B30/B31 — 2.8 inch (240×320)", "B32/B33 — 3.5 inch (320×480)"])
-        wall_card_layout.addWidget(self.wallpaper_size)
-
         self.btn_upload_wallpaper = CenteredPushButton("Save Wallpaper to Device")
         self.btn_upload_wallpaper.setIcon(_get_icon("download", "#ffffff"))
         self.btn_upload_wallpaper.setObjectName("primaryBtn")
@@ -673,15 +684,21 @@ class TrayFlyout(QWidget):
         self.btn_upload_wallpaper.setEnabled(False)
         wall_card_layout.addWidget(self.btn_upload_wallpaper)
 
+        self.wallpaper_feedback = QLabel("")
+        self.wallpaper_feedback.setObjectName("instructionLabel")
+        self.wallpaper_feedback.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.wallpaper_feedback.setVisible(False)
+        wall_card_layout.addWidget(self.wallpaper_feedback)
+
         layout.addWidget(wall_card)
 
-        # Section 2: Temporary Image
+        # Section 2: Preview Image
         temp_card = InsetGroupedCard(object_name="statusCard")
         temp_card_layout = QVBoxLayout(temp_card)
-        temp_card_layout.setContentsMargins(14, 12, 14, 14)
-        temp_card_layout.setSpacing(8)
+        temp_card_layout.setContentsMargins(12, 10, 12, 10)
+        temp_card_layout.setSpacing(6)
 
-        temp_title = QLabel("Temporary Image (Real-time Preview)")
+        temp_title = QLabel("Preview Image")
         temp_title.setStyleSheet(f"font-weight: 600; color: {c['text_primary']}; font-size: 9.5pt;")
         self._temp_title = temp_title
         temp_card_layout.addWidget(temp_title)
@@ -695,12 +712,12 @@ class TrayFlyout(QWidget):
         self.preview_image_preview = QLabel("No Image")
         self.preview_image_preview.setObjectName("imagePreview")
         self.preview_image_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_image_preview.setFixedSize(96, 76)
+        self.preview_image_preview.setFixedSize(68, 56)
         temp_picker_row.addWidget(self.preview_image_preview)
 
         temp_picker_col = QVBoxLayout()
         temp_picker_col.setContentsMargins(0, 0, 0, 0)
-        temp_picker_col.setSpacing(6)
+        temp_picker_col.setSpacing(4)
         temp_picker_col.addStretch()
 
         self.preview_label = QLabel("No preview image selected")
@@ -721,7 +738,7 @@ class TrayFlyout(QWidget):
 
         temp_card_layout.addWidget(self._make_field_label("Screen Size"))
         self.preview_size = SafeComboBox()
-        self.preview_size.addItems(["B30/B31 — 2.8 inch (240×320)", "B32/B33 — 3.5 inch (320×480)"])
+        self.preview_size.addItems(["B30/B31 (240×320)", "B32/B33 (320×480)"])
         temp_card_layout.addWidget(self.preview_size)
 
         self.btn_upload_preview = CenteredPushButton("Show Preview on Device")
@@ -731,6 +748,12 @@ class TrayFlyout(QWidget):
         self.btn_upload_preview.clicked.connect(self._upload_preview_image)
         self.btn_upload_preview.setEnabled(False)
         temp_card_layout.addWidget(self.btn_upload_preview)
+
+        self.preview_feedback = QLabel("")
+        self.preview_feedback.setObjectName("instructionLabel")
+        self.preview_feedback.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_feedback.setVisible(False)
+        temp_card_layout.addWidget(self.preview_feedback)
 
         layout.addWidget(temp_card)
         self.stack.addWidget(page)
@@ -1221,7 +1244,7 @@ class TrayFlyout(QWidget):
     def _send_status(self):
         cmd = self.status_type.currentText().split()[0]
         res = self.device.send_command(f"{cmd}**{self.status_field1.text()}**{self.status_field2.text()}")
-        self._handle_command_result(res, self.status_feedback, "✓ Status screen sent")
+        self._handle_command_result(res, self.status_feedback, "Status screen sent")
 
     def _quick_send_wait(self):
         index = self.status_type.findText("WAIT", Qt.MatchFlag.MatchContains)
@@ -1229,7 +1252,7 @@ class TrayFlyout(QWidget):
             self.status_type.setCurrentIndex(index)
         cmd = self.status_type.currentText().split()[0]
         res = self.device.send_command(f"{cmd}**{self.status_field1.text()}**{self.status_field2.text()}")
-        self._handle_command_result(res, self.quick_feedback, "✓ Wait screen sent")
+        self._handle_command_result(res, self.quick_feedback, "Wait screen sent")
 
     def _quick_send_pass(self):
         index = self.status_type.findText("PASS", Qt.MatchFlag.MatchContains)
@@ -1237,23 +1260,23 @@ class TrayFlyout(QWidget):
             self.status_type.setCurrentIndex(index)
         cmd = self.status_type.currentText().split()[0]
         res = self.device.send_command(f"{cmd}**{self.status_field1.text()}**{self.status_field2.text()}")
-        self._handle_command_result(res, self.quick_feedback, "✓ Pass screen sent")
+        self._handle_command_result(res, self.quick_feedback, "Pass screen sent")
 
     def _quick_send_idle(self):
         res = self.device.send_command("IDLE")
-        self._handle_command_result(res, self.quick_feedback, "✓ Device set to IDLE")
+        self._handle_command_result(res, self.quick_feedback, "Device set to IDLE")
 
     def _quick_send_wake(self):
         res = self.device.send_command("WAKE")
-        self._handle_command_result(res, self.quick_feedback, "✓ Device woken up")
+        self._handle_command_result(res, self.quick_feedback, "Device woken up")
 
     def _quick_send_restart(self):
         res = self.device.send_command("RESET")
-        self._handle_command_result(res, self.quick_feedback, "✓ Device restarting...")
+        self._handle_command_result(res, self.quick_feedback, "Device restarting...")
 
     def _quick_send_format(self):
         res = self.device.send_command("FORMAT")
-        self._handle_command_result(res, self.quick_feedback, "✓ Device format command sent")
+        self._handle_command_result(res, self.quick_feedback, "Device format command sent")
 
     def _send_qr(self):
         res = self.device.send_command(
@@ -1262,19 +1285,57 @@ class TrayFlyout(QWidget):
         )
         sender = self.sender()
         if sender == self.btn_quick_qr:
-            self._handle_command_result(res, self.quick_feedback, "✓ QR screen sent")
+            self._handle_command_result(res, self.quick_feedback, "QR screen sent")
         else:
-            self._handle_command_result(res, self.qr_feedback, "✓ QR screen sent")
+            self._handle_command_result(res, self.qr_feedback, "QR screen sent")
 
     def _send_text(self):
         res = self.device.send_command(
             f"TEXT**{self.text_title.text()}**{self.text_subtitle.text()}"
             f"**{self.text_msg.toPlainText().strip()}"
         )
-        self._handle_command_result(res, self.text_feedback, "✓ Text screen sent")
+        self._handle_command_result(res, self.text_feedback, "Text screen sent")
+
+    def _open_centered_image_dialog(self, title: str) -> str:
+        """Open the OS file picker and center its dialog window on Windows over this panel."""
+        if os.name == "nt":
+            target_center = self.frameGeometry().center()
+
+            def _center_native_modal():
+                try:
+                    import ctypes
+                    import ctypes.wintypes as wt
+
+                    u32 = ctypes.windll.user32
+                    hwnd = u32.GetForegroundWindow()
+                    if not hwnd:
+                        return
+                    pid = wt.DWORD()
+                    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if pid.value != os.getpid() or hwnd == int(self.winId()):
+                        return
+                    rect = wt.RECT()
+                    if u32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                        dw = rect.right - rect.left
+                        dh = rect.bottom - rect.top
+                        screen = QGuiApplication.screenAt(target_center) or QGuiApplication.primaryScreen()
+                        avail = screen.availableGeometry() if screen else None
+                        nx = target_center.x() - dw // 2
+                        ny = target_center.y() - dh // 2
+                        if avail is not None:
+                            nx = max(avail.left() + 8, min(nx, avail.right() - dw - 8))
+                            ny = max(avail.top() + 8, min(ny, avail.bottom() - dh - 8))
+                        u32.SetWindowPos(hwnd, 0, nx, ny, 0, 0, 0x0001 | 0x0004)
+                except Exception:
+                    pass
+
+            QTimer.singleShot(45, _center_native_modal)
+
+        path, _ = QFileDialog.getOpenFileName(self, title, "", "Images (*.jpg *.jpeg *.png)")
+        return path
 
     def _select_preview_image(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select Preview Image", "", "Images (*.jpg *.jpeg *.png)")
+        path = self._open_centered_image_dialog("Select Preview Image")
         if path:
             self.preview_file_path = path
             self.preview_label.setText(os.path.basename(path))
@@ -1323,7 +1384,7 @@ class TrayFlyout(QWidget):
 
                 res = self.device.upload_image(jpeg_data)
                 if res.get("success"):
-                    self.upload_status_updated.emit("✓ Preview loaded on device", str(self.theme_tokens["success_text"]), True)
+                    self.upload_status_updated.emit("Preview loaded on device", str(self.theme_tokens["success_text"]), True)
                 else:
                     self.upload_status_updated.emit(f"Error: {res.get('error', '?')}", str(self.theme_tokens["danger_text"]), True)
             except Exception as e:
@@ -1333,7 +1394,7 @@ class TrayFlyout(QWidget):
         threading.Thread(target=_work, daemon=True).start()
 
     def _select_wallpaper(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select Wallpaper Image", "", "Images (*.jpg *.jpeg *.png)")
+        path = self._open_centered_image_dialog("Select Wallpaper Image")
         if path:
             self.wallpaper_file_path = path
             self.wallpaper_label.setText(os.path.basename(path))
@@ -1357,7 +1418,7 @@ class TrayFlyout(QWidget):
         if not self.wallpaper_file_path:
             return
         self.btn_upload_wallpaper.setEnabled(False)
-        self.btn_upload_wallpaper.setText("Uploading…")
+        self.btn_upload_wallpaper.setText("Uploading… 0%")
 
         size_text = self.wallpaper_size.currentText()
         width, height = (320, 480) if "3.5" in size_text else (240, 320)
@@ -1381,9 +1442,18 @@ class TrayFlyout(QWidget):
                         break
                     quality -= 5
 
-                res = self.device.upload_wallpaper(jpeg_data, slot2=slot2)
+                def _on_progress(sent: int, total: int):
+                    if total > 0:
+                        pct = max(0, min(100, int(sent * 100 / total)))
+                        self.wallpaper_progress_updated.emit(pct)
+
+                try:
+                    res = self.device.upload_wallpaper(jpeg_data, slot2=slot2, progress_callback=_on_progress)
+                except TypeError:
+                    res = self.device.upload_wallpaper(jpeg_data, slot2=slot2)
+
                 if res.get("success"):
-                    self.wallpaper_upload_status_updated.emit("✓ Wallpaper saved to device", str(self.theme_tokens["success_text"]), True)
+                    self.wallpaper_upload_status_updated.emit("Wallpaper saved to device", str(self.theme_tokens["success_text"]), True)
                 else:
                     self.wallpaper_upload_status_updated.emit(f"Error: {res.get('error', '?')}", str(self.theme_tokens["danger_text"]), True)
             except Exception as e:
@@ -1452,7 +1522,7 @@ class TrayFlyout(QWidget):
             res = self.device.set_idle_sleep(img1, sleep_sec * 1000)
 
         if res:
-            self._handle_command_result(res, self.idle_mode_feedback, "✓ Idle mode set")
+            self._handle_command_result(res, self.idle_mode_feedback, "Idle mode set")
 
     def _send_timeout(self):
         try:
@@ -1461,25 +1531,25 @@ class TrayFlyout(QWidget):
         except ValueError:
             qr_sec, pf_sec = 300, 20
         res = self.device.set_timeout(qr_sec * 1000, pf_sec * 1000)
-        self._handle_command_result(res, self.timeout_feedback, "✓ Timeouts updated")
+        self._handle_command_result(res, self.timeout_feedback, "Timeouts updated")
 
     def _send_buzzer_on(self):
         res = self.device.activate_buzzer(1)
-        self._handle_command_result(res, self.buzzer_feedback, "✓ Buzzer enabled")
+        self._handle_command_result(res, self.buzzer_feedback, "Buzzer enabled")
 
     def _send_buzzer_off(self):
         res = self.device.activate_buzzer(0)
-        self._handle_command_result(res, self.buzzer_feedback, "✓ Buzzer disabled")
+        self._handle_command_result(res, self.buzzer_feedback, "Buzzer disabled")
 
     def _send_volume(self):
         val = self.volume_slider.value()
         res = self.device.set_volume(val)
-        self._handle_command_result(res, self.volume_feedback, f"✓ Volume set to {val}%")
+        self._handle_command_result(res, self.volume_feedback, f"Volume set to {val}%")
 
     def _send_brightness(self):
         val = self.brightness_slider.value()
         res = self.device.set_brightness(val)
-        self._handle_command_result(res, self.brightness_feedback, f"✓ Brightness set to {val}%")
+        self._handle_command_result(res, self.brightness_feedback, f"Brightness set to {val}%")
 
     def _on_ble_segmented_changed(self, index: int):
         self._send_ble(index == 1)
@@ -1487,7 +1557,7 @@ class TrayFlyout(QWidget):
     def _send_ble(self, enabled: bool):
         res = self.device.set_ble(enabled)
         label = "ON" if enabled else "OFF"
-        self._handle_command_result(res, self.ble_feedback, f"✓ Bluetooth {label}")
+        self._handle_command_result(res, self.ble_feedback, f"Bluetooth {label}")
         if res.get("success"):
             self._ble_is_on = enabled
             self._update_ble_buttons_style(enabled)
@@ -1623,7 +1693,7 @@ class TrayFlyout(QWidget):
             self._show_feedback(feedback_label, success_text, str(self.theme_tokens["success_text"]))
         else:
             err = res.get("error") or "Unknown error"
-            self._show_feedback(feedback_label, f"✗ {err}", str(self.theme_tokens["warning_text"]))
+            self._show_feedback(feedback_label, err, str(self.theme_tokens["warning_text"]))
 
     def _show_feedback(self, label, text, color="#1E8E3E"):
         label.setText(text)
@@ -1798,15 +1868,17 @@ class TrayFlyout(QWidget):
 
     @pyqtSlot(str, str, bool)
     def _on_upload_status(self, text, color, enable):
-        self.preview_label.setText(text)
-        self.preview_label.setStyleSheet(f"color: {color};")
+        self._show_feedback(self.preview_feedback, text, color)
         self.btn_upload_preview.setText("Show Preview on Device")
         self.btn_upload_preview.setEnabled(enable)
 
+    @pyqtSlot(int)
+    def _on_wallpaper_upload_progress(self, pct: int):
+        self.btn_upload_wallpaper.setText(f"Uploading… {pct}%")
+
     @pyqtSlot(str, str, bool)
     def _on_wallpaper_upload_status(self, text, color, enable):
-        self.wallpaper_label.setText(text)
-        self.wallpaper_label.setStyleSheet(f"color: {color};")
+        self._show_feedback(self.wallpaper_feedback, text, color)
         self.btn_upload_wallpaper.setText("Save Wallpaper to Device")
         self.btn_upload_wallpaper.setEnabled(enable)
 
@@ -1825,7 +1897,8 @@ class TrayFlyout(QWidget):
                 f"color: {c['text_primary']}; font-size: 11.5pt; font-weight: 700;"
             )
             fw = getattr(self.device, "firmware_id", None)
-            meta = f"Port {port}" + (f" · FW {fw}" if isinstance(fw, str) and fw else "")
+            fw_clean = fw.strip().lstrip("vV") if isinstance(fw, str) else ""
+            meta = f"{port}" + (f" · v{fw_clean}" if fw_clean else "")
             self.instruction_label.setText(meta)
             self.instruction_label.setVisible(True)
             self.firmware_label.setVisible(False)
@@ -1906,10 +1979,16 @@ class TrayFlyout(QWidget):
         header_h = self.header_widget.sizeHint().height() if hasattr(self, "header_widget") else 0
         footer_h = self.footer_widget.sizeHint().height() if hasattr(self, "footer_widget") else 0
         req_height = header_h + self.scroll_content.sizeHint().height() + footer_h + 4
-        screen = QGuiApplication.primaryScreen()
+        prev_h = self.height()
+        screen = QGuiApplication.screenAt(self.frameGeometry().center()) or QGuiApplication.primaryScreen()
         max_height = int(screen.availableGeometry().height() * 0.90) if screen else 800
         target_height = min(req_height, max_height)
         self.resize(self.width(), target_height)
+        if self.isVisible() and screen is not None and abs(target_height - prev_h) > 1:
+            geo = screen.availableGeometry()
+            x = geo.x() + (geo.width() - self.width()) // 2
+            y = geo.y() + (geo.height() - target_height) // 2
+            self.move(x, y)
 
     def _manual_connect(self):
         if self.device.connected:
@@ -1999,14 +2078,14 @@ class TrayFlyout(QWidget):
             if res.get("success") and not is_err:
                 self._show_feedback(
                     self.ble_feedback,
-                    "✓ BLE PIN changed. Device is rebooting...",
+                    "BLE PIN changed. Device is rebooting...",
                     str(self.theme_tokens["success_text"]),
                 )
             else:
                 err = res.get("response") or res.get("error") or "Unknown error"
                 self._show_feedback(
                     self.ble_feedback,
-                    f"✗ PIN change failed: {err}",
+                    f"PIN change failed: {err}",
                     str(self.theme_tokens["warning_text"]),
                 )
 
@@ -2028,14 +2107,14 @@ class TrayFlyout(QWidget):
             if res.get("success") and not is_err:
                 self._show_feedback(
                     self.ble_feedback,
-                    "✓ BLE PIN reset. Device is rebooting...",
+                    "BLE PIN reset. Device is rebooting...",
                     str(self.theme_tokens["success_text"]),
                 )
             else:
                 err = res.get("response") or res.get("error") or "Unknown error"
                 self._show_feedback(
                     self.ble_feedback,
-                    f"✗ PIN reset failed: {err}",
+                    f"PIN reset failed: {err}",
                     str(self.theme_tokens["warning_text"]),
                 )
 
