@@ -267,8 +267,8 @@ class UpdateManager:
         dlg = ModernPromptDialog(
             parent=parent_widget,
             title=UPDATE_WINDOW_TITLE,
-            headline_text="Software Update Available",
-            info_text=f"Installed version: {current_version}\nAvailable version: {latest_version}\n\nDownload and install the release package now.",
+            headline_text="Update Available",
+            info_text=f"Version {latest_version} is available (installed: {current_version}).",
             yes_text="Update Now",
             no_text="Later",
         )

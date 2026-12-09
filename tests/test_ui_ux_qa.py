@@ -204,17 +204,30 @@ class TestThemeDesignSystemQA(unittest.TestCase):
         return (lighter + 0.05) / (darker + 0.05)
 
     def test_theme_color_contrast_wcag_standards(self):
-        """Primary text contrast against background must exceed 4.5:1 (WCAG AA)."""
+        """Primary and semantic surface text contrast must meet 4.5:1 (WCAG AA)."""
         for is_light in (False, True):
             tokens = get_theme_tokens(is_light)
             mode_name = "Light" if is_light else "Dark"
 
-            contrast = self._contrast_ratio(tokens["text_primary"], tokens["window_bg"])
-            self.assertGreaterEqual(
-                contrast,
-                4.5,
-                f"{mode_name} mode text_primary ({tokens['text_primary']}) vs window_bg ({tokens['window_bg']}) ratio {contrast:.2f}:1 is below 4.5:1",
-            )
+            checks = [
+                ("text_primary / window_bg", tokens["text_primary"], tokens["window_bg"]),
+                ("text_primary / card_bg", tokens["text_primary"], tokens["card_bg"]),
+                ("text_muted / card_bg", tokens["text_muted"], tokens["card_bg"]),
+                ("text_muted / segmented_track", tokens["text_muted"], tokens["segmented_track"]),
+                ("#FFFFFF / accent", "#FFFFFF", tokens["accent"]),
+                ("accent_tint_text / accent_tint_bg", tokens["accent_tint_text"], tokens["accent_tint_bg"]),
+                ("danger_text / secondary_bg", tokens["danger_text"], tokens["secondary_bg"]),
+                ("warning_text / warning_bg", tokens["warning_text"], tokens["warning_bg"]),
+                ("success_text / success_bg", tokens["success_text"], tokens["success_bg"]),
+                ("placeholder / input_bg", tokens["placeholder"], tokens["input_bg"]),
+            ]
+            for pair_name, fg, bg in checks:
+                contrast = self._contrast_ratio(str(fg), str(bg))
+                self.assertGreaterEqual(
+                    contrast,
+                    4.5,
+                    f"{mode_name} mode {pair_name} ({fg} on {bg}) ratio {contrast:.2f}:1 is below 4.5:1",
+                )
 
     def test_no_unsupported_css_properties_in_stylesheets(self):
         """Qt stylesheet parser does not support CSS3 filter, transform, or keyframes."""
@@ -323,14 +336,20 @@ class TestInteractiveComponentsQA(unittest.TestCase):
             dlg._update_key_badge()
             self.assertIn("Auto-Generated", dlg.key_badge.text())
             ss = dlg.key_badge.styleSheet()
-            self.assertTrue("#EF4444" in ss or "#F87171" in ss)
+            self.assertTrue(
+                get_theme_tokens(True)["accent_tint_text"].lower() in ss.lower()
+                or get_theme_tokens(False)["accent_tint_text"].lower() in ss.lower()
+            )
 
         # Custom merchant key mode
         with patch.object(type(dlg.config), "is_custom_api_key", new_callable=lambda: True):
             dlg._update_key_badge()
             self.assertIn("Custom Merchant Key", dlg.key_badge.text())
             ss = dlg.key_badge.styleSheet()
-            self.assertTrue("#1E8E3E" in ss or "#30D158" in ss)
+            self.assertTrue(
+                get_theme_tokens(True)["success_text"].lower() in ss.lower()
+                or get_theme_tokens(False)["success_text"].lower() in ss.lower()
+            )
         dlg.close()
 
 

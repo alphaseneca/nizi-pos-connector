@@ -691,7 +691,7 @@ class ModernPromptDialog(QDialog):
 
         info_lbl = QLabel(info_text)
         info_lbl.setWordWrap(True)
-        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9.5pt; line-height: 1.35;")
+        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9.5pt;")
 
         yes_btn = CenteredPushButton(yes_text)
         yes_btn.setObjectName("yesBtn")
@@ -951,7 +951,7 @@ class CustomApiKeyDialog(QDialog):
 
         info_lbl = QLabel("Enter a 16–32 character secret key.")
         info_lbl.setWordWrap(True)
-        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt; line-height: 1.35;")
+        info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt;")
 
         card = InsetGroupedCard()
         card_layout = QVBoxLayout(card)
@@ -1081,7 +1081,7 @@ class SettingsDialog(QDialog):
             | Qt.WindowType.WindowSystemMenuHint
             | Qt.WindowType.MSWindowsFixedSizeDialogHint
         )
-        self.setMinimumWidth(440)
+        self.setFixedWidth(440)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 14, 18, 18)
@@ -1305,12 +1305,12 @@ class SettingsDialog(QDialog):
         self._theme_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
         self._key_section_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 10pt; font-weight: 600;")
         self._legacy_title.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
-        self._legacy_desc.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8.5pt; line-height: 1.3;")
+        self._legacy_desc.setStyleSheet(f"color:{colors['text_muted']}; font-size: 8.5pt;")
         self._policy_lbl.setStyleSheet(f"color:{colors['text_primary']}; font-size: 9.5pt; font-weight: 600;")
         self.cors_error_lbl.setStyleSheet(f"color: {colors['danger_text']}; font-size: 8.5pt; font-weight: 600;")
         self.theme_segmented.set_theme(self._is_light)
         self.cors_segmented.set_theme(self._is_light)
-        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=16))
+        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent_tint_text"], size=16))
         self.btn_copy_key.setIconSize(QSize(16, 16))
         self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=16))
         self.btn_regenerate_key.setIconSize(QSize(16, 16))
@@ -1349,9 +1349,9 @@ class SettingsDialog(QDialog):
             )
         else:
             self.key_badge.setText("Active Key: Auto-Generated (256-bit)")
-            self.key_badge.set_dot_color(str(colors["accent"]))
+            self.key_badge.set_dot_color(str(colors["accent_tint_text"]))
             self.key_badge.setStyleSheet(
-                f"color: {colors['accent']}; font-size: 8pt; font-weight: 600; "
+                f"color: {colors['accent_tint_text']}; font-size: 8pt; font-weight: 600; "
                 f"background-color: {colors['accent_tint_bg']}; "
                 f"border: 1px solid {colors['accent_tint_border']}; "
                 f"border-radius: 10px; padding: 3px 10px 3px 20px;"
@@ -1361,11 +1361,8 @@ class SettingsDialog(QDialog):
         prompt = ModernPromptDialog(
             parent=self,
             title="Revert to Auto Key",
-            headline_text="Revert to Auto-Generated Key",
-            info_text=(
-                "Invalidates the active custom merchant key and restores a cryptographically secure "
-                "256-bit auto-generated credential."
-            ),
+            headline_text="Revert to Auto Key",
+            info_text="Replaces the custom key with a new auto-generated key.",
             yes_text="Revert Key",
             no_text="Cancel",
         )
@@ -1383,10 +1380,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Regenerate API Key",
             headline_text="Regenerate API Key",
-            info_text=(
-                "Invalidates the active API key immediately. "
-                "Connected applications and browser extensions must be reconfigured with the newly generated key."
-            ),
+            info_text="Replaces the active key. Existing apps must reconnect.",
             yes_text="Regenerate",
             no_text="Cancel",
         )
@@ -1408,11 +1402,8 @@ class SettingsDialog(QDialog):
         prompt = ModernPromptDialog(
             parent=self,
             title="Custom API Key",
-            headline_text="Apply Custom API Key",
-            info_text=(
-                "Replaces the active API key with the user-defined secret. "
-                "Connected applications and browser extensions must be updated to maintain authentication."
-            ),
+            headline_text="Apply Custom Key",
+            info_text="Replaces the active key. Existing apps must reconnect.",
             yes_text="Apply",
             no_text="Cancel",
         )
@@ -1467,7 +1458,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Add Origin",
             headline_text="Add Origin",
-            info_text=f"Allow requests from {new_org} and save changes?",
+            info_text=f"Allow {new_org} and save changes.",
             yes_text="Add",
             no_text="Cancel",
         )
@@ -1490,7 +1481,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Remove Origin",
             headline_text="Remove Origin",
-            info_text=f"Remove {labels} from allowed origins?",
+            info_text=f"Remove {labels} from allowed origins.",
             yes_text="Remove",
             no_text="Cancel",
         )
@@ -1507,7 +1498,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Save Settings",
             headline_text="Save Origin Policy",
-            info_text="Update allowed CORS origins?",
+            info_text="Save allowed CORS origins.",
             yes_text="Save",
             no_text="Cancel",
         )

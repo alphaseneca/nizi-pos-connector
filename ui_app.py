@@ -2059,7 +2059,7 @@ class TrayFlyout(QWidget):
             parent=self,
             title="BLE Security Warning",
             headline_text="Default BLE PIN Active",
-            info_text="Terminal Bluetooth interface is using the factory default PIN. Configure a secure 6-digit PIN to prevent unauthorized pairings.",
+            info_text="Bluetooth is using the default PIN. Set a custom 6-digit PIN.",
             yes_text="Change PIN",
             no_text="Dismiss",
         )
@@ -2094,8 +2094,8 @@ class TrayFlyout(QWidget):
         dlg = ModernPromptDialog(
             parent=self,
             title="Reset BLE PIN",
-            headline_text="Reset BLE PIN to Default",
-            info_text="Restores the Bluetooth interface to the factory MAC-derived PIN and reboots the hardware device.",
+            headline_text="Reset BLE PIN",
+            info_text="Restores the factory PIN and restarts the device.",
             yes_text="Reset PIN",
             no_text="Cancel",
         )
