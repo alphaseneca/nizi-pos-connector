@@ -194,7 +194,7 @@ struct ConnectorPanelView: View {
                                     } else {
                                         Label(
                                             backend.connected ? "Disconnect" : "Connect",
-                                            systemImage: backend.connected ? "bolt.slash.fill" : "bolt.fill"
+                                            systemImage: backend.connected ? "cable.connector.slash" : "cable.connector"
                                         )
                                     }
                                 }

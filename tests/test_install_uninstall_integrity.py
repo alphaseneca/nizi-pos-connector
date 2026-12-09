@@ -143,6 +143,31 @@ class TestInstallUninstallIntegrity(unittest.TestCase):
         self.assertIn("Categories=Office;Finance;", content)
         self.assertIn("chmod", content)
 
+    def test_windows_uninstaller_script(self):
+        """uninstall_windows.ps1 must stop processes, clean Program Files/autostart, and purge DPAPI credentials."""
+        script_path = BASE_DIR / "uninstall_windows.ps1"
+        self.assertTrue(script_path.exists(), "uninstall_windows.ps1 must exist")
+
+        content = script_path.read_text(encoding="utf-8")
+
+        # 1. Process termination
+        self.assertIn("Stop-Process", content)
+        self.assertIn("NiziPOSConnector", content)
+        self.assertIn("ota-updater", content)
+
+        # 2. Inno Setup uninstaller invocation and binary directory cleanup
+        self.assertIn("unins000.exe", content)
+        self.assertIn("/VERYSILENT", content)
+        self.assertIn("ProgramFiles", content)
+
+        # 3. Autostart registry cleanup
+        self.assertIn(r"Software\Microsoft\Windows\CurrentVersion\Run", content)
+
+        # 4. User configuration and DPAPI API key purge
+        self.assertIn(r"Yarsa Tech\Nizi POS Connector", content)
+        self.assertIn("LOCALAPPDATA", content)
+        self.assertIn("APPDATA", content)
+
 
 if __name__ == "__main__":
     unittest.main()
