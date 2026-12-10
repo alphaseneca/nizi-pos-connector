@@ -251,8 +251,8 @@ class TestAllPagesQA(unittest.TestCase):
         self.assertEqual(self.flyout.btn_action.text(), "Disconnect")
         self.assertFalse(self.flyout.btn_action.icon().isNull())
 
-    def test_upload_dimensions_match_b32_and_b30_profiles(self):
-        """B32/B33 uploads send exact 320x480 JPEG and B30/B31 send exact 240x320 JPEG."""
+    def test_upload_dimensions_match_screen_size_groups(self):
+        """B30/B31 models emit 240x320 JPEGs and B32/B33 models emit 320x480 JPEGs."""
         import io
         import tempfile
         import threading
@@ -262,72 +262,75 @@ class TestAllPagesQA(unittest.TestCase):
             img_path = tf.name
 
         try:
-            # Source image has distinct landscape ratio to verify exact target resize
             Image.new("RGB", (640, 480), (30, 120, 210)).save(img_path, "JPEG")
             self.dev._connected = True
-            self.dev._device_id = "NIZIPOSB32"
-            self.flyout._on_status_updated(True, "COM5")
-
-            self.assertEqual(self.flyout.preview_size.currentIndex(), 1)
-            self.assertEqual(self.flyout.wallpaper_size.currentIndex(), 1)
-
             self.flyout.preview_file_path = img_path
             self.flyout.wallpaper_file_path = img_path
 
-            preview_done = threading.Event()
-            wallpaper_done = threading.Event()
-            captured = {}
+            # Verify 3.5" screen-size group (B32, B33) uploads exact 320x480 JPEGs
+            for model_id in ("NIZIPOSB32", "NIZI_POS_B33"):
+                self.dev._device_id = model_id
+                self.flyout._on_status_updated(True, "COM14")
+                self.assertEqual(self.flyout.preview_size.currentIndex(), 1)
+                self.assertEqual(self.flyout.wallpaper_size.currentIndex(), 1)
 
-            def _cap_preview(jpeg_bytes):
-                captured["preview"] = Image.open(io.BytesIO(jpeg_bytes)).size
-                preview_done.set()
-                return {"success": True}
+                preview_done = threading.Event()
+                wallpaper_done = threading.Event()
+                captured = {}
 
-            def _cap_wallpaper(jpeg_bytes, slot2=False, progress_callback=None):
-                captured["wallpaper"] = Image.open(io.BytesIO(jpeg_bytes)).size
-                wallpaper_done.set()
-                return {"success": True}
+                def _cap_preview(jpeg_bytes):
+                    captured["preview"] = Image.open(io.BytesIO(jpeg_bytes)).size
+                    preview_done.set()
+                    return {"success": True}
 
-            self.dev.upload_image = _cap_preview
-            self.dev.upload_wallpaper = _cap_wallpaper
+                def _cap_wallpaper(jpeg_bytes, slot2=False, progress_callback=None):
+                    captured["wallpaper"] = Image.open(io.BytesIO(jpeg_bytes)).size
+                    wallpaper_done.set()
+                    return {"success": True}
 
-            self.flyout._upload_preview_image()
-            self.flyout._upload_wallpaper()
-            self.assertTrue(preview_done.wait(timeout=3.0))
-            self.assertTrue(wallpaper_done.wait(timeout=3.0))
-            self.assertEqual(captured["preview"], (320, 480))
-            self.assertEqual(captured["wallpaper"], (320, 480))
+                self.dev.upload_image = _cap_preview
+                self.dev.upload_wallpaper = _cap_wallpaper
 
-            # Verify B30 switches to 240x320
-            self.dev._device_id = "NIZIPOSB30"
-            self.flyout._apply_device_screen_profile()
-            self.assertEqual(self.flyout._resolve_upload_dimensions(self.flyout.preview_size), (240, 320))
-            self.assertEqual(self.flyout._resolve_upload_dimensions(self.flyout.wallpaper_size), (240, 320))
+                self.flyout._upload_preview_image()
+                self.flyout._upload_wallpaper()
+                self.assertTrue(preview_done.wait(timeout=3.0))
+                self.assertTrue(wallpaper_done.wait(timeout=3.0))
+                self.assertEqual(captured["preview"], (320, 480))
+                self.assertEqual(captured["wallpaper"], (320, 480))
+
+            # Verify 2.8" screen-size group (B30, B31) resolves 240x320
+            for model_id in ("NIZIPOSB30", "NIZI_POS_B31"):
+                self.dev._device_id = model_id
+                self.flyout._apply_device_screen_profile()
+                self.assertEqual(self.flyout.preview_size.currentIndex(), 0)
+                self.assertEqual(self.flyout.wallpaper_size.currentIndex(), 0)
+                self.assertEqual(self.flyout._resolve_upload_dimensions(self.flyout.preview_size), (240, 320))
+                self.assertEqual(self.flyout._resolve_upload_dimensions(self.flyout.wallpaper_size), (240, 320))
         finally:
             Path(img_path).unlink(missing_ok=True)
 
-    def test_update_urls_use_detected_model_and_never_default_to_b31(self):
+    def test_update_urls_use_detected_model_without_hardcoded_fallback(self):
         """Language and firmware update links use detected model and omit model when unknown."""
         self.flyout.language_dropdown.clear()
         self.flyout.language_dropdown.addItems(["English"])
         self.dev._connected = False
-        self.dev._port = "COM5"
-        self.dev._device_id = "NIZIPOSB32"
-        self.dev._firmware_id = "2.2.0"
+        self.dev._port = "COM14"
+        self.dev._device_id = "NIZI_POS_B33"
+        self.dev._firmware_id = "2.1.0"
         self.dev._firmware_update_info = None
 
         with patch("ui_app.QDesktopServices.openUrl") as mock_open:
             self.flyout._open_language_update_page()
             lang_url = mock_open.call_args[0][0].toString()
-            self.assertIn("model=B32", lang_url)
+            self.assertIn("model=B33", lang_url)
             self.assertIn("language=English", lang_url)
 
             self.flyout._open_firmware_update_page()
             fw_url = mock_open.call_args[0][0].toString()
-            self.assertIn("model=B32", fw_url)
-            self.assertIn("port=COM5", fw_url)
+            self.assertIn("model=B33", fw_url)
+            self.assertIn("port=COM14", fw_url)
 
-            # When device_id is None, never force model=B31
+            # When device_id is None, never force a default model parameter
             self.dev._device_id = None
             self.flyout._open_language_update_page()
             unknown_url = mock_open.call_args[0][0].toString()

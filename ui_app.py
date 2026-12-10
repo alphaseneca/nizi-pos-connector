@@ -2,15 +2,12 @@
 Nizi POS Connector — SwiftUI / Apple HIG-inspired floating PyQt6 control panel.
 """
 
-import io
 import logging
 import os
 import platform
 import sys
 import threading
 from pathlib import Path
-
-from PIL import Image, ImageOps
 from PyQt6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -45,6 +42,12 @@ from PyQt6.QtWidgets import (
 )
 
 from config import APP_NAME, APP_VERSION
+from device_manager import (
+    SCREEN_PROFILES,
+    compress_jpeg_for_device,
+    get_device_capabilities,
+    resolve_screen_dimensions,
+)
 from ota.firmware_api import build_update_url, extract_model_code, get_languages
 from theme_support import get_flyout_stylesheet, get_theme_tokens, prefers_light_theme
 from ui_components import (
@@ -645,7 +648,7 @@ class TrayFlyout(QWidget):
         wall_opts_grid.addWidget(self.wallpaper_slot, 1, 0)
 
         self.wallpaper_size = SafeComboBox()
-        self.wallpaper_size.addItems(["B30/B31 (240×320)", "B32/B33 (320×480)"])
+        self.wallpaper_size.addItems([p["label"] for p in SCREEN_PROFILES])
         wall_opts_grid.addWidget(self.wallpaper_size, 1, 1)
         wall_opts_grid.setColumnStretch(0, 1)
         wall_opts_grid.setColumnStretch(1, 1)
@@ -744,7 +747,7 @@ class TrayFlyout(QWidget):
 
         temp_card_layout.addWidget(self._make_field_label("Screen Size"))
         self.preview_size = SafeComboBox()
-        self.preview_size.addItems(["B30/B31 (240×320)", "B32/B33 (320×480)"])
+        self.preview_size.addItems([p["label"] for p in SCREEN_PROFILES])
         temp_card_layout.addWidget(self.preview_size)
 
         self.btn_upload_preview = CenteredPushButton("Show Preview on Device")
@@ -1365,33 +1368,15 @@ class TrayFlyout(QWidget):
     def _resolve_upload_dimensions(combo) -> tuple[int, int]:
         """Resolve target pixel dimensions (width, height) from a screen-size selector."""
         size_text = combo.currentText() if hasattr(combo, "currentText") else str(combo or "")
-        normalized = size_text.upper().replace("×", "X")
-        if "320X480" in normalized or "3.5" in normalized or "B32" in normalized or "B33" in normalized:
-            return (320, 480)
-        if hasattr(combo, "currentIndex") and combo.currentIndex() == 1:
-            return (320, 480)
-        return (240, 320)
+        fallback_index = combo.currentIndex() if hasattr(combo, "currentIndex") else 0
+        return resolve_screen_dimensions(size_text, fallback_index=fallback_index)
 
     @staticmethod
     def _prepare_device_jpeg(image_path: str, width: int, height: int) -> bytes:
-        """Load image, apply EXIF orientation, resize to screen bounds, and fit within 30KB JPEG."""
+        """Load image and compress to a baseline JPEG matching the target device screen size."""
         with open(image_path, "rb") as f:
             raw = f.read()
-        img = Image.open(io.BytesIO(raw))
-        img = ImageOps.exif_transpose(img)
-        if img.mode != "RGB":
-            img = img.convert("RGB")
-        img = img.resize((width, height), Image.Resampling.LANCZOS)
-
-        quality, jpeg_data = 95, b""
-        while quality > 5:
-            buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=quality, optimize=False)
-            jpeg_data = buf.getvalue()
-            if len(jpeg_data) <= 30 * 1024:
-                break
-            quality -= 5
-        return jpeg_data
+        return compress_jpeg_for_device(raw, width, height)
 
     def _upload_preview_image(self):
         if not self.preview_file_path:
@@ -1867,22 +1852,19 @@ class TrayFlyout(QWidget):
         self.btn_action.setIconSize(QSize(16, 16))
 
     def _apply_device_screen_profile(self):
-        device_id = (getattr(self.device, "device_id", None) or "").upper().replace("_", "")
-        if "B30" in device_id or "B31" in device_id:
-            self.preview_size.setCurrentIndex(0)
+        caps = get_device_capabilities(getattr(self.device, "device_id", None))
+        if caps:
+            idx = caps["screen_index"]
+            self.preview_size.setCurrentIndex(idx)
             self.preview_size.setEnabled(False)
-            self.wallpaper_size.setCurrentIndex(0)
+            self.wallpaper_size.setCurrentIndex(idx)
             self.wallpaper_size.setEnabled(False)
-        elif "B32" in device_id or "B33" in device_id:
-            self.preview_size.setCurrentIndex(1)
-            self.preview_size.setEnabled(False)
-            self.wallpaper_size.setCurrentIndex(1)
-            self.wallpaper_size.setEnabled(False)
+            has_buzzer = bool(caps["has_buzzer"])
         else:
             self.preview_size.setEnabled(True)
             self.wallpaper_size.setEnabled(True)
+            has_buzzer = False
 
-        has_buzzer = "B30" in device_id or "B32" in device_id
         self.buzzer_container.setVisible(has_buzzer)
         self.buzzer_section_label.setVisible(has_buzzer)
 

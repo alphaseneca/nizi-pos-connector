@@ -8,7 +8,7 @@ import threading
 import time
 from collections import deque
 import io
-from PIL import Image, ImageOps
+from PIL import Image
 Image.MAX_IMAGE_PIXELS = 2000 * 2000
 from typing import Optional
 
@@ -17,7 +17,12 @@ from flask_socketio import SocketIO
 
 from theme_support import get_web_theme_css, prefers_light_theme
 
-from device_manager import DeviceManager, validate_serial_frame
+from device_manager import (
+    DeviceManager,
+    compress_jpeg_for_device,
+    resolve_screen_dimensions,
+    validate_serial_frame,
+)
 
 import secrets
 
@@ -336,72 +341,47 @@ def api_firmware():
     })
 
 
-@app.route("/api/upload-image", methods=["POST"])
-def api_upload_image():
+def _extract_and_compress_upload(label: str = "Image") -> tuple[Optional[bytes], Optional[tuple]]:
+    """Validate uploaded multipart JPEG file and compress it for the requested screen size."""
     if "image" not in request.files:
-        return jsonify({"success": False, "error": "No image file provided."}), 400
+        return None, (jsonify({"success": False, "error": "No image file provided."}), 400)
     file = request.files["image"]
-    
-    # Validate file extension
-    ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in ('.jpg', '.jpeg'):
-        return jsonify({"success": False, "error": "Only JPG/JPEG files are allowed."}), 400
+
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in (".jpg", ".jpeg"):
+        return None, (jsonify({"success": False, "error": "Only JPG/JPEG files are allowed."}), 400)
 
     raw_data = file.read()
     if not raw_data:
-        return jsonify({"success": False, "error": "Empty image file."}), 400
+        return None, (jsonify({"success": False, "error": "Empty image file."}), 400)
+
+    size_str = request.form.get("size", "320x480")
+    width, height = resolve_screen_dimensions(size_str, fallback_index=1, cap_bounds=(10, 800))
 
     try:
-        # Load the image using Pillow and check format
-        img = Image.open(io.BytesIO(raw_data))
-        if img.format != 'JPEG':
-             return jsonify({"success": False, "error": "Invalid JPEG content."}), 400
-        if img.width > 2000 or img.height > 2000:
-             return jsonify({"success": False, "error": "Image resolution exceeds 2000x2000 limit."}), 400
-
-        img = ImageOps.exif_transpose(img)
-        # Convert to RGB (to ensure JPEG compatibility, discarding alpha layer if any)
-        if img.mode != "RGB":
-            img = img.convert("RGB")
-            
-        # Resize to requested dimensions explicitly
-        size_str = request.form.get("size", "320x480")
-        try:
-            width_str, height_str = size_str.split("x")
-            width, height = int(width_str), int(height_str)
-            # Security: cap dimensions
-            if width > 800 or height > 800 or width < 10 or height < 10:
-                width, height = 320, 480
-        except ValueError:
-            width, height = 320, 480
-            
-        img = img.resize((width, height), Image.Resampling.LANCZOS)
-        
-        # Ensure it is under 30KB using a quality reduction loop
-        max_size = 30 * 1024
-        quality = 95
-        jpeg_data = b""
-        
-        while quality > 5:
-            output = io.BytesIO()
-            img.save(output, format="JPEG", quality=quality, optimize=False)
-            jpeg_data = output.getvalue()
-            
-            if len(jpeg_data) <= max_size:
-                break
-                
-            quality -= 5
-            
-        if len(jpeg_data) > max_size:
-            logger.warning(f"Could not compress image under 30KB (size: {len(jpeg_data)} bytes)")
-            return jsonify({"success": False, "error": "Image complexity exceeds maximum 30KB transmission limit."}), 400
-
-        logger.info(f"Image processed: {len(jpeg_data)} bytes at quality={quality}")
-
+        jpeg_data = compress_jpeg_for_device(
+            raw_data,
+            width,
+            height,
+            require_jpeg=True,
+            max_input_dim=2000,
+        )
+        logger.info(f"{label} processed: {len(jpeg_data)} bytes ({width}x{height})")
+        return jpeg_data, None
+    except ValueError as e:
+        msg = str(e)
+        logger.warning(f"{label} validation error: {msg}")
+        return None, (jsonify({"success": False, "error": msg}), 400)
     except Exception as e:
-        logger.error(f"Image processing error: {e}")
-        return jsonify({"success": False, "error": f"Invalid image format or processing failed: {e}"}), 400
+        logger.error(f"{label} processing error: {e}")
+        return None, (jsonify({"success": False, "error": f"Invalid image format or processing failed: {e}"}), 400)
 
+
+@app.route("/api/upload-image", methods=["POST"])
+def api_upload_image():
+    jpeg_data, err_resp = _extract_and_compress_upload("Image")
+    if err_resp:
+        return err_resp
     result = device.upload_image(jpeg_data)
     return jsonify(result)
 
@@ -547,74 +527,15 @@ def api_idle_mode():
 @app.route("/api/upload-idle-image", methods=["POST"])
 def api_upload_idle_image():
     """Upload a persistent idle image (IMG1 or IMG2) to the device."""
-    if "image" not in request.files:
-        return jsonify({"success": False, "error": "No image file provided."}), 400
-    file = request.files["image"]
-
-    # Which slot: "1" (default) or "2"
     slot = request.form.get("slot", "1").strip()
     if slot not in ("1", "2"):
         return jsonify({"success": False, "error": "Slot must be '1' or '2'."}), 400
 
-    # Validate file extension
-    ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in ('.jpg', '.jpeg'):
-        return jsonify({"success": False, "error": "Only JPG/JPEG files are allowed."}), 400
+    jpeg_data, err_resp = _extract_and_compress_upload(f"Idle image (slot {slot})")
+    if err_resp:
+        return err_resp
 
-    raw_data = file.read()
-    if not raw_data:
-        return jsonify({"success": False, "error": "Empty image file."}), 400
-
-    try:
-        img = Image.open(io.BytesIO(raw_data))
-        if img.format != 'JPEG':
-            return jsonify({"success": False, "error": "Invalid JPEG content."}), 400
-        if img.width > 2000 or img.height > 2000:
-            return jsonify({"success": False, "error": "Image resolution exceeds 2000x2000 limit."}), 400
-
-        img = ImageOps.exif_transpose(img)
-        if img.mode != "RGB":
-            img = img.convert("RGB")
-
-        # Resize to requested dimensions
-        size_str = request.form.get("size", "320x480")
-        try:
-            width_str, height_str = size_str.split("x")
-            width, height = int(width_str), int(height_str)
-            if width > 800 or height > 800 or width < 10 or height < 10:
-                width, height = 320, 480
-        except ValueError:
-            width, height = 320, 480
-
-        img = img.resize((width, height), Image.Resampling.LANCZOS)
-
-        # Compress to fit under 30KB
-        max_size = 30 * 1024
-        quality = 95
-        jpeg_data = b""
-
-        while quality > 5:
-            output = io.BytesIO()
-            img.save(output, format="JPEG", quality=quality, optimize=False)
-            jpeg_data = output.getvalue()
-            if len(jpeg_data) <= max_size:
-                break
-            quality -= 5
-
-        if len(jpeg_data) > max_size:
-            logger.warning(f"Could not compress idle image under 30KB (size: {len(jpeg_data)} bytes)")
-            return jsonify({"success": False, "error": "Image complexity exceeds maximum 30KB transmission limit."}), 400
-
-        logger.info(f"Idle image (slot {slot}) processed: {len(jpeg_data)} bytes at quality={quality}")
-
-    except Exception as e:
-        logger.error(f"Idle image processing error: {e}")
-        return jsonify({"success": False, "error": f"Invalid image format or processing failed: {e}"}), 400
-
-    if slot == "2":
-        result = device.upload_wallpaper(jpeg_data, slot2=True)
-    else:
-        result = device.upload_wallpaper(jpeg_data, slot2=False)
+    result = device.upload_wallpaper(jpeg_data, slot2=(slot == "2"))
     return jsonify(result)
 
 

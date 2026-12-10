@@ -2,15 +2,16 @@
 Serial (UART) device manager for the Nizi POS Connector–attached display.
 """
 
+import io
+import logging
+import re
 import struct
-from typing import Optional
 import threading
 import time
-import logging
+from typing import Optional
 
 import serial
 import serial.tools.list_ports
-import re
 
 from ota.firmware_api import check_update_available, extract_model_code
 
@@ -22,6 +23,97 @@ FIRMWARE_ID_COMMAND = "FIRMWARE_ID"
 DEVICE_ID_PATTERN = re.compile(r"NIZI[\s_-]*POS[\s_-]*B3\d", re.IGNORECASE)
 DEFAULT_BAUD_RATE = 115200
 SERIAL_TIMEOUT = 2  # seconds
+
+# Canonical hardware screen-size groups and per-model capabilities
+SCREEN_SIZE_240X320: tuple[int, int] = (240, 320)
+SCREEN_SIZE_320X480: tuple[int, int] = (320, 480)
+SCREEN_PROFILES: tuple[dict, ...] = (
+    {"index": 0, "label": "B30/B31 (240×320)", "size": SCREEN_SIZE_240X320, "models": ("B30", "B31")},
+    {"index": 1, "label": "B32/B33 (320×480)", "size": SCREEN_SIZE_320X480, "models": ("B32", "B33")},
+)
+DEVICE_MODEL_CAPABILITIES: dict[str, dict] = {
+    "B30": {"model": "B30", "screen_index": 0, "size": SCREEN_SIZE_240X320, "has_buzzer": True},
+    "B31": {"model": "B31", "screen_index": 0, "size": SCREEN_SIZE_240X320, "has_buzzer": False},
+    "B32": {"model": "B32", "screen_index": 1, "size": SCREEN_SIZE_320X480, "has_buzzer": True},
+    "B33": {"model": "B33", "screen_index": 1, "size": SCREEN_SIZE_320X480, "has_buzzer": False},
+}
+_WXH_RE = re.compile(r"^\s*(\d+)\s*[x×]\s*(\d+)\s*$", re.IGNORECASE)
+
+
+def get_device_capabilities(device_id_or_model: Optional[str]) -> Optional[dict]:
+    """Return canonical screen profile and buzzer capability for a device ID or model code."""
+    model = extract_model_code(device_id_or_model or "")
+    if not model:
+        return None
+    caps = DEVICE_MODEL_CAPABILITIES.get(model)
+    return dict(caps) if caps else None
+
+
+def resolve_screen_dimensions(
+    size_spec: Optional[str] = None,
+    fallback_index: int = 0,
+    cap_bounds: Optional[tuple[int, int]] = None,
+) -> tuple[int, int]:
+    """Resolve target pixel dimensions from WxH strings, screen profile labels, or model codes."""
+    text = (size_spec or "").strip()
+    if text:
+        m = _WXH_RE.match(text)
+        if m:
+            w, h = int(m.group(1)), int(m.group(2))
+            if cap_bounds:
+                min_dim, max_dim = cap_bounds
+                if w < min_dim or h < min_dim or w > max_dim or h > max_dim:
+                    return SCREEN_SIZE_320X480 if fallback_index == 1 else SCREEN_SIZE_240X320
+            return (w, h)
+
+        normalized = text.upper().replace("×", "X")
+        if "320X480" in normalized or "3.5" in normalized:
+            return SCREEN_SIZE_320X480
+        if "240X320" in normalized or "2.8" in normalized:
+            return SCREEN_SIZE_240X320
+        caps = get_device_capabilities(normalized)
+        if caps:
+            return caps["size"]
+
+    return SCREEN_SIZE_320X480 if fallback_index == 1 else SCREEN_SIZE_240X320
+
+
+def compress_jpeg_for_device(
+    raw_data: bytes,
+    width: int,
+    height: int,
+    *,
+    max_bytes: int = 30 * 1024,
+    require_jpeg: bool = False,
+    max_input_dim: Optional[int] = None,
+) -> bytes:
+    """Validate, EXIF-orient, resize, and baseline-JPEG-compress an image for UART upload."""
+    if not raw_data:
+        raise ValueError("Empty image file.")
+
+    from PIL import Image, ImageOps
+
+    img = Image.open(io.BytesIO(raw_data))
+    if require_jpeg and img.format != "JPEG":
+        raise ValueError("Invalid JPEG content.")
+    if max_input_dim and (img.width > max_input_dim or img.height > max_input_dim):
+        raise ValueError(f"Image resolution exceeds {max_input_dim}x{max_input_dim} limit.")
+
+    img = ImageOps.exif_transpose(img)
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    img = img.resize((width, height), Image.Resampling.LANCZOS)
+
+    quality, jpeg_data = 95, b""
+    while quality > 5:
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=False)
+        jpeg_data = buf.getvalue()
+        if len(jpeg_data) <= max_bytes:
+            return jpeg_data
+        quality -= 5
+
+    raise ValueError("Image complexity exceeds maximum 30KB transmission limit.")
 
 # Image upload constants
 IMAGE_START_COMMAND = "START_RTIMAGE"
@@ -119,6 +211,11 @@ class DeviceManager:
     @property
     def model(self) -> Optional[str]:
         return extract_model_code(self._device_id) if self._device_id else None
+
+    @property
+    def capabilities(self) -> Optional[dict]:
+        """Hardware screen-size group and buzzer profile for the connected device."""
+        return get_device_capabilities(self._device_id)
 
     @property
     def firmware_id(self) -> Optional[str]:

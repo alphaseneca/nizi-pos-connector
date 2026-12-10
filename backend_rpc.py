@@ -9,7 +9,6 @@ serial verbs that remain blocked on the HTTP/WebSocket API).
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import logging
 import os
@@ -20,8 +19,6 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageOps
-
 from config import (
     APP_NAME,
     APP_VERSION,
@@ -31,7 +28,7 @@ from config import (
     UPDATER_EXE_BASENAME,
     config,
 )
-from device_manager import validate_serial_frame
+from device_manager import compress_jpeg_for_device, validate_serial_frame
 from ota.firmware_api import build_update_url, extract_model_code, get_languages
 from ota.update_manager import UpdateManager
 from web_server import get_device_manager, start_server_thread
@@ -84,24 +81,7 @@ def _snapshot_state(device) -> dict[str, Any]:
 def _compress_jpeg_for_device(image_path: str, width: int, height: int) -> bytes:
     with open(image_path, "rb") as f:
         raw = f.read()
-    img = Image.open(io.BytesIO(raw))
-    img = ImageOps.exif_transpose(img)
-    if img.mode != "RGB":
-        img = img.convert("RGB")
-    img = img.resize((width, height), Image.Resampling.LANCZOS)
-
-    quality = 95
-    jpeg_data = b""
-    while quality > 5:
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=quality, optimize=False)
-        jpeg_data = buf.getvalue()
-        if len(jpeg_data) <= 30 * 1024:
-            break
-        quality -= 5
-    if len(jpeg_data) > 30 * 1024:
-        raise ValueError("Compressed image exceeds 30KB device limit.")
-    return jpeg_data
+    return compress_jpeg_for_device(raw, width, height)
 
 
 def _dispatch(device, method: str, params: dict[str, Any]) -> Any:
