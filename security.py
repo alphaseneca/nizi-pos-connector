@@ -196,11 +196,11 @@ def validate_custom_api_key(key: str) -> str:
     has_non_alpha = any(not c.isalpha() for c in cleaned)
 
     if not has_alpha or not has_non_alpha:
-        raise ValueError("Needs a mix of character types (letters + digits).")
+        raise ValueError("Needs a mix of character types.")
 
     # 1. Sequential character runs via delta arithmetic (no static lists)
     if _detect_sequential_patterns(cleaned, min_len=4):
-        raise ValueError("Avoid predictable sequential characters (e.g. 1234).")
+        raise ValueError("Avoid sequential characters (e.g. 1234).")
 
     # 2. String periodicity / repeating cyclical patterns
     if _detect_repeating_patterns(cleaned):
@@ -210,7 +210,7 @@ def validate_custom_api_key(key: str) -> str:
     entropy = calculate_shannon_entropy(cleaned)
     total_entropy = entropy * len(cleaned)
     if entropy < 2.2 or total_entropy < 20.0 or len(set(cleaned)) < 4:
-        raise ValueError("Key entropy is too low; use varied characters.")
+        raise ValueError("Key entropy is too low; use varied chars.")
 
     return cleaned
 

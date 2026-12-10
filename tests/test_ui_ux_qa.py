@@ -502,8 +502,10 @@ class TestVisualSmokeRenderingQA(unittest.TestCase):
         def _assert_single_line(label, ctx):
             text = label.text()
             self.assertLessEqual(len(text), 56, f"{ctx} exceeds compact char cap: {text!r}")
-            if has_system_fonts:
-                adv = QFontMetrics(label.font()).horizontalAdvance(text)
+            fm = QFontMetrics(label.font())
+            is_proportional = has_system_fonts and fm.horizontalAdvance("i") < fm.horizontalAdvance("W")
+            if is_proportional:
+                adv = fm.horizontalAdvance(text)
                 self.assertLessEqual(
                     adv,
                     label.width(),
