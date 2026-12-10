@@ -53,10 +53,9 @@ struct QuickActionsPage: View {
 
             GroupedSurfaceCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("MAINTENANCE")
-                        .font(.system(size: 10.5, weight: .bold))
+                    Text("Maintenance")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .tracking(0.5)
 
                     HStack(spacing: 8) {
                         Button {
@@ -65,15 +64,16 @@ struct QuickActionsPage: View {
                             Label("Restart", systemImage: "arrow.triangle.2.circlepath")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.amber))
+                        .buttonStyle(TactileSecondaryButtonStyle())
 
                         Button {
                             showFormatConfirm = true
                         } label: {
                             Label("Format", systemImage: "trash")
+                                .foregroundStyle(BrandTheme.red)
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.red))
+                        .buttonStyle(TactileSecondaryButtonStyle())
                     }
                 }
             }
@@ -149,10 +149,9 @@ struct DeviceConfigPage: View {
             // Screen Timeouts
             GroupedSurfaceCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("SCREEN TIMEOUTS (SECONDS)")
-                        .font(.system(size: 10.5, weight: .bold))
+                    Text("Screen Timeouts (seconds)")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .tracking(0.5)
 
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -223,10 +222,9 @@ struct DeviceConfigPage: View {
             // Language Firmware
             GroupedSurfaceCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("LANGUAGE FIRMWARE")
-                        .font(.system(size: 10.5, weight: .bold))
+                    Text("Language Firmware")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .tracking(0.5)
 
                     HStack(spacing: 8) {
                         if backend.languages.isEmpty {
@@ -257,10 +255,9 @@ struct DeviceConfigPage: View {
             if backend.hasBuzzer {
                 GroupedSurfaceCard {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("BUZZER (B30 / B32)")
-                            .font(.system(size: 10.5, weight: .bold))
+                        Text("Buzzer (B30 / B32)")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .tracking(0.5)
                         HStack(spacing: 8) {
                             Button {
                                 Task {
@@ -292,10 +289,9 @@ struct DeviceConfigPage: View {
             GroupedSurfaceCard {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("APPLICATION LOGS")
-                            .font(.system(size: 10.5, weight: .bold))
+                        Text("Application Logs")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .tracking(0.5)
                         Spacer()
                         Button {
                             if !backend.logFilePath.isEmpty {
@@ -382,10 +378,9 @@ struct UploadImagesPage: View {
         VStack(spacing: 12) {
             GroupedSurfaceCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("WALLPAPER IMAGE (SAVES ON DEVICE)")
-                        .font(.system(size: 10.5, weight: .bold))
+                    Text("Wallpaper Image")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .tracking(0.5)
 
                     Picker("Slot", selection: $wallpaperSlot) {
                         Text("IMG1 — Primary").tag(0)
@@ -450,10 +445,9 @@ struct UploadImagesPage: View {
 
             GroupedSurfaceCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("TEMPORARY PREVIEW")
-                        .font(.system(size: 10.5, weight: .bold))
+                    Text("Temporary Preview")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .tracking(0.5)
 
                     HStack(spacing: 10) {
                         imageThumbnail(path: previewPath)

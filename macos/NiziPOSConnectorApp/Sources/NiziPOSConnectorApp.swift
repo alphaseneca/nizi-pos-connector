@@ -209,23 +209,19 @@ struct ConnectorPanelView: View {
                             }
 
                             if backend.connected && backend.firmwareUpdateAvailable {
+                                Divider()
                                 HStack(spacing: 8) {
-                                    Image(systemName: "exclamationmark.triangle.fill")
+                                    Text("Update available: \(backend.firmwareLatestVersion ?? "")")
+                                        .font(.system(size: 11.5, weight: .semibold))
                                         .foregroundStyle(BrandTheme.amber)
-                                        .font(.system(size: 12))
-                                    Text("Firmware update \(backend.firmwareLatestVersion ?? "") available")
-                                        .font(.system(size: 11.5, weight: .medium))
                                     Spacer()
-                                    Button("Update") {
+                                    Button {
                                         Task { await backend.openFirmwareUpdatePage() }
+                                    } label: {
+                                        Label("Open Update Page", systemImage: "arrow.down.circle")
                                     }
-                                    .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.amber))
+                                    .buttonStyle(TactileSecondaryButtonStyle())
                                 }
-                                .padding(8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(BrandTheme.amber.opacity(0.12))
-                                )
                             }
 
                             Divider()
@@ -279,14 +275,13 @@ struct ConnectorPanelView: View {
                     // ── Control Panel (when connected) ───────────────────
                     if backend.connected {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("CONTROL PANEL")
-                                .font(.system(size: 10.5, weight: .bold))
+                            Text("Control Panel")
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.secondary)
-                                .tracking(0.5)
                                 .padding(.leading, 2)
 
-                            // Native SwiftUI SF Symbols Pill Tab Grid
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
+                            // Native SwiftUI single-row 7-tab SF Symbols pill strip
+                            HStack(spacing: 3) {
                                 ForEach(ControlTab.allCases) { tab in
                                     let active = selectedTab == tab
                                     Button {
@@ -294,18 +289,18 @@ struct ConnectorPanelView: View {
                                             selectedTab = tab
                                         }
                                     } label: {
-                                        HStack(spacing: 5) {
+                                        VStack(spacing: 3) {
                                             Image(systemName: tab.sfSymbol)
-                                                .font(.system(size: 12, weight: .semibold))
+                                                .font(.system(size: 13, weight: .semibold))
                                                 .foregroundStyle(active ? BrandTheme.red : .secondary)
-                                                .frame(width: 15)
+                                                .frame(height: 15)
                                             Text(tab.shortTitle)
-                                                .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                                                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
                                                 .foregroundStyle(active ? .primary : .secondary)
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 7)
+                                        .frame(height: 44)
                                         .background {
                                             if active {
                                                 RoundedRectangle(cornerRadius: 7, style: .continuous)

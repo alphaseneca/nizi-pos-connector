@@ -59,7 +59,7 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         return dialog.height() - btn_bottom
 
     def test_modern_prompt_dialog_geometry_and_clearance(self):
-        """Prompt dialog must maintain compact width (>=340px), >=36px button height, and >=20px bottom clearance."""
+        """Prompt dialog must maintain compact width (>=340px), >=30px SwiftUI button height, and >=16px bottom clearance."""
         dlg = ModernPromptDialog(
             title="Exit",
             headline_text="Exit Nizi POS Connector",
@@ -78,19 +78,19 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         self.assertIsNotNone(yes_btn)
         self.assertIsNotNone(no_btn)
 
-        # Touch/click target minimum height
-        self.assertGreaterEqual(yes_btn.height(), 36)
-        self.assertGreaterEqual(no_btn.height(), 36)
+        # Touch/click target minimum height (aligned with SwiftUI 30px control scale)
+        self.assertGreaterEqual(yes_btn.height(), 30)
+        self.assertGreaterEqual(no_btn.height(), 30)
 
         # Vertical bottom clearance
         clearance = self._get_bottom_clearance(dlg, yes_btn)
         self.assertGreaterEqual(
-            clearance, 20, f"Prompt bottom clearance {clearance}px is less than 20px requirement"
+            clearance, 16, f"Prompt bottom clearance {clearance}px is less than 16px requirement"
         )
         dlg.close()
 
     def test_custom_api_key_dialog_geometry_and_clearance(self):
-        """Custom API Key dialog must maintain compact width (>=380px), >=36px button height, and >=20px bottom clearance."""
+        """Custom API Key dialog must maintain compact width (>=380px), >=30px SwiftUI button height, and >=16px bottom clearance."""
         dlg = CustomApiKeyDialog()
         dlg.show()
         app.processEvents()
@@ -103,17 +103,17 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         self.assertIsNotNone(save_btn)
         self.assertIsNotNone(cancel_btn)
 
-        self.assertGreaterEqual(save_btn.height(), 36)
-        self.assertGreaterEqual(cancel_btn.height(), 36)
+        self.assertGreaterEqual(save_btn.height(), 30)
+        self.assertGreaterEqual(cancel_btn.height(), 30)
 
         clearance = self._get_bottom_clearance(dlg, save_btn)
         self.assertGreaterEqual(
-            clearance, 20, f"Custom API Key bottom clearance {clearance}px is less than 20px requirement"
+            clearance, 16, f"Custom API Key bottom clearance {clearance}px is less than 16px requirement"
         )
         dlg.close()
 
     def test_ble_change_pin_dialog_geometry_and_clearance(self):
-        """Change BLE PIN dialog must maintain compact width (>=350px), >=36px button height, and >=20px bottom clearance."""
+        """Change BLE PIN dialog must maintain compact width (>=350px), >=30px SwiftUI button height, and >=16px bottom clearance."""
         dlg = BleChangePinDialog()
         dlg.show()
         app.processEvents()
@@ -126,17 +126,17 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         self.assertIsNotNone(change_btn)
         self.assertIsNotNone(cancel_btn)
 
-        self.assertGreaterEqual(change_btn.height(), 36)
-        self.assertGreaterEqual(cancel_btn.height(), 36)
+        self.assertGreaterEqual(change_btn.height(), 30)
+        self.assertGreaterEqual(cancel_btn.height(), 30)
 
         clearance = self._get_bottom_clearance(dlg, change_btn)
         self.assertGreaterEqual(
-            clearance, 20, f"Change PIN bottom clearance {clearance}px is less than 20px requirement"
+            clearance, 16, f"Change PIN bottom clearance {clearance}px is less than 16px requirement"
         )
         dlg.close()
 
     def test_settings_dialog_geometry_and_clearance(self):
-        """Settings dialog must maintain compact width (>=440px), >=36px button height, and >=18px bottom clearance."""
+        """Settings dialog must maintain compact width (>=440px), >=30px SwiftUI button height, and >=16px bottom clearance."""
         dlg = SettingsDialog()
         dlg.show()
         app.processEvents()
@@ -149,12 +149,12 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         self.assertIsNotNone(save_btn)
         self.assertIsNotNone(cancel_btn)
 
-        self.assertGreaterEqual(save_btn.height(), 36)
-        self.assertGreaterEqual(cancel_btn.height(), 36)
+        self.assertGreaterEqual(save_btn.height(), 30)
+        self.assertGreaterEqual(cancel_btn.height(), 30)
 
         clearance = self._get_bottom_clearance(dlg, save_btn)
         self.assertGreaterEqual(
-            clearance, 18, f"Settings bottom clearance {clearance}px is less than 18px requirement"
+            clearance, 16, f"Settings bottom clearance {clearance}px is less than 16px requirement"
         )
         dlg.close()
 

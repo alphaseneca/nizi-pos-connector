@@ -675,10 +675,10 @@ def get_dialog_stylesheet(is_light: bool) -> str:
             color: #ffffff;
             border: none;
             border-radius: 8px;
-            padding: 0px 18px;
-            font-size: 9.5pt;
+            padding: 0px 14px;
+            font-size: 9pt;
             font-weight: 600;
-            min-height: 36px;
+            min-height: 30px;
         }}
         QPushButton#yesBtn:hover, QPushButton#saveBtn:hover {{ background-color: {c['accent_bright']}; }}
         QPushButton#yesBtn:pressed, QPushButton#saveBtn:pressed {{ background-color: {c['accent_pressed']}; }}
@@ -688,10 +688,10 @@ def get_dialog_stylesheet(is_light: bool) -> str:
             color: {c['text_secondary']};
             border: 1px solid {c['border']};
             border-radius: 8px;
-            padding: 0px 16px;
-            font-size: 9.5pt;
+            padding: 0px 12px;
+            font-size: 9pt;
             font-weight: 500;
-            min-height: 36px;
+            min-height: 30px;
         }}
         QPushButton#noBtn:hover, QPushButton#cancelBtn:hover {{
             background-color: {c['secondary_hover_bg']};
@@ -766,13 +766,13 @@ def get_progress_dialog_stylesheet(is_light: bool) -> str:
         }}
         QPushButton {{
             border-radius: 8px;
-            padding: 0px 18px;
-            font-size: 9.5pt;
+            padding: 0px 14px;
+            font-size: 9pt;
             font-weight: 500;
             color: {c['text_primary']};
             border: 1px solid {c['border']};
             background-color: {c['secondary_bg']};
-            min-height: 36px;
+            min-height: 30px;
         }}
         QPushButton:hover {{ background-color: {c['secondary_hover_bg']}; }}
         QProgressBar {{

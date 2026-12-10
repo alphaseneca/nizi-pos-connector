@@ -737,14 +737,14 @@ class ModernPromptDialog(QDialog):
 
         yes_btn = CenteredPushButton(yes_text)
         yes_btn.setObjectName("yesBtn")
-        yes_btn.setFixedHeight(36)
-        yes_btn.setMinimumWidth(84)
+        yes_btn.setFixedHeight(30)
+        yes_btn.setMinimumWidth(72)
         yes_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         no_btn = CenteredPushButton(no_text)
         no_btn.setObjectName("noBtn")
-        no_btn.setFixedHeight(36)
-        no_btn.setMinimumWidth(78)
+        no_btn.setFixedHeight(30)
+        no_btn.setMinimumWidth(68)
         no_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         def _accept():
@@ -761,7 +761,7 @@ class ModernPromptDialog(QDialog):
         btn_row.addWidget(yes_btn)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 18, 20, 20)
+        root.setContentsMargins(18, 16, 18, 18)
         root.setSpacing(8)
         root.addWidget(headline)
         root.addWidget(info_lbl)
@@ -899,14 +899,14 @@ class BleChangePinDialog(QDialog):
 
         change_btn = CenteredPushButton("Change")
         change_btn.setObjectName("yesBtn")
-        change_btn.setFixedHeight(36)
-        change_btn.setMinimumWidth(88)
+        change_btn.setFixedHeight(30)
+        change_btn.setMinimumWidth(76)
         change_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         cancel_btn = CenteredPushButton("Cancel")
         cancel_btn.setObjectName("noBtn")
-        cancel_btn.setFixedHeight(36)
-        cancel_btn.setMinimumWidth(80)
+        cancel_btn.setFixedHeight(30)
+        cancel_btn.setMinimumWidth(68)
         cancel_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         def _accept():
@@ -922,14 +922,14 @@ class BleChangePinDialog(QDialog):
         cancel_btn.clicked.connect(self.reject)
 
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(10)
+        btn_row.setSpacing(8)
         btn_row.addStretch(1)
         btn_row.addWidget(cancel_btn)
         btn_row.addWidget(change_btn)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 18, 20, 20)
-        root.setSpacing(10)
+        root.setContentsMargins(18, 16, 18, 18)
+        root.setSpacing(8)
         root.addWidget(headline)
         root.addWidget(info_lbl)
         root.addWidget(card)
@@ -1031,14 +1031,14 @@ class CustomApiKeyDialog(QDialog):
 
         save_btn = CenteredPushButton("Save Key")
         save_btn.setObjectName("saveBtn")
-        save_btn.setFixedHeight(36)
-        save_btn.setMinimumWidth(96)
+        save_btn.setFixedHeight(30)
+        save_btn.setMinimumWidth(82)
         save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         cancel_btn = CenteredPushButton("Cancel")
         cancel_btn.setObjectName("cancelBtn")
-        cancel_btn.setFixedHeight(36)
-        cancel_btn.setMinimumWidth(80)
+        cancel_btn.setFixedHeight(30)
+        cancel_btn.setMinimumWidth(68)
         cancel_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         from security import validate_custom_api_key
@@ -1059,14 +1059,14 @@ class CustomApiKeyDialog(QDialog):
         cancel_btn.clicked.connect(self.reject)
 
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(10)
+        btn_row.setSpacing(8)
         btn_row.addStretch(1)
         btn_row.addWidget(cancel_btn)
         btn_row.addWidget(save_btn)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 18, 20, 20)
-        root.setSpacing(10)
+        root.setContentsMargins(18, 16, 18, 18)
+        root.setSpacing(8)
         root.addWidget(headline)
         root.addWidget(info_lbl)
         root.addWidget(card)
@@ -1179,19 +1179,19 @@ class SettingsDialog(QDialog):
 
         self.btn_copy_key = CenteredPushButton("Copy Key")
         self.btn_copy_key.setObjectName("tonalActionBtn")
-        self.btn_copy_key.setFixedHeight(34)
+        self.btn_copy_key.setFixedHeight(30)
         self.btn_copy_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent"], size=16))
-        self.btn_copy_key.setIconSize(QSize(16, 16))
+        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["text_secondary"], size=15))
+        self.btn_copy_key.setIconSize(QSize(15, 15))
         self.btn_copy_key.clicked.connect(self._copy_key)
         key_primary_row.addWidget(self.btn_copy_key, 1)
 
         self.btn_regenerate_key = CenteredPushButton("Regenerate Key")
         self.btn_regenerate_key.setObjectName("actionBtn")
-        self.btn_regenerate_key.setFixedHeight(34)
+        self.btn_regenerate_key.setFixedHeight(30)
         self.btn_regenerate_key.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=16))
-        self.btn_regenerate_key.setIconSize(QSize(16, 16))
+        self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=15))
+        self.btn_regenerate_key.setIconSize(QSize(15, 15))
         self.btn_regenerate_key.clicked.connect(self._regenerate_key)
         key_primary_row.addWidget(self.btn_regenerate_key, 1)
 
@@ -1275,8 +1275,8 @@ class SettingsDialog(QDialog):
 
         self.btn_add_origin = CenteredPushButton("Add")
         self.btn_add_origin.setObjectName("tonalActionBtn")
-        self.btn_add_origin.setFixedHeight(34)
-        self.btn_add_origin.setMinimumWidth(74)
+        self.btn_add_origin.setFixedHeight(30)
+        self.btn_add_origin.setMinimumWidth(64)
         self.btn_add_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_add_origin.clicked.connect(self._add_origin)
         add_origin_row.addWidget(self.btn_add_origin)
@@ -1302,8 +1302,8 @@ class SettingsDialog(QDialog):
         remove_row.addStretch()
         self.btn_remove_origin = CenteredPushButton("Remove Selected")
         self.btn_remove_origin.setObjectName("actionBtn")
-        self.btn_remove_origin.setFixedHeight(32)
-        self.btn_remove_origin.setMinimumWidth(132)
+        self.btn_remove_origin.setFixedHeight(30)
+        self.btn_remove_origin.setMinimumWidth(124)
         self.btn_remove_origin.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_remove_origin.clicked.connect(self._remove_origin)
         remove_row.addWidget(self.btn_remove_origin)
@@ -1315,21 +1315,21 @@ class SettingsDialog(QDialog):
 
         # Bottom action bar
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(10)
+        btn_row.setSpacing(8)
         btn_row.addStretch()
 
         self.btn_cancel = CenteredPushButton("Cancel")
         self.btn_cancel.setObjectName("cancelBtn")
-        self.btn_cancel.setFixedHeight(36)
-        self.btn_cancel.setMinimumWidth(84)
+        self.btn_cancel.setFixedHeight(30)
+        self.btn_cancel.setMinimumWidth(72)
         self.btn_cancel.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_cancel.clicked.connect(self.reject)
         btn_row.addWidget(self.btn_cancel)
 
         self.btn_save = CenteredPushButton("Save Changes")
         self.btn_save.setObjectName("saveBtn")
-        self.btn_save.setFixedHeight(36)
-        self.btn_save.setMinimumWidth(118)
+        self.btn_save.setFixedHeight(30)
+        self.btn_save.setMinimumWidth(104)
         self.btn_save.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_save.clicked.connect(self._save_and_close)
         btn_row.addWidget(self.btn_save)

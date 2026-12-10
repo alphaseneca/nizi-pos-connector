@@ -152,10 +152,9 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     // ── Appearance ────────────────────────────────────────
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("APPEARANCE")
-                            .font(.system(size: 10.5, weight: .bold))
+                        Text("Appearance")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .tracking(0.5)
                             .padding(.leading, 2)
 
                         GroupedSurfaceCard(padding: 14) {
@@ -182,10 +181,9 @@ struct SettingsView: View {
 
                     // ── API Authentication ────────────────────────────────
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("API AUTHENTICATION")
-                            .font(.system(size: 10.5, weight: .bold))
+                        Text("API Authentication")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .tracking(0.5)
                             .padding(.leading, 2)
 
                         GroupedSurfaceCard(padding: 14) {
@@ -223,7 +221,7 @@ struct SettingsView: View {
                                         Label(copied ? "Copied" : "Copy Key", systemImage: copied ? "checkmark" : "doc.on.doc")
                                             .frame(maxWidth: .infinity)
                                     }
-                                    .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.red))
+                                    .buttonStyle(TactileSecondaryButtonStyle())
 
                                     Button {
                                         showRegenerateAlert = true
@@ -239,10 +237,9 @@ struct SettingsView: View {
 
                     // ── Third-Party Integrations ──────────────────────────
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("THIRD-PARTY INTEGRATIONS")
-                            .font(.system(size: 10.5, weight: .bold))
+                        Text("Third-Party Integrations")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .tracking(0.5)
                             .padding(.leading, 2)
 
                         GroupedSurfaceCard(padding: 14) {
@@ -276,10 +273,9 @@ struct SettingsView: View {
 
                     // ── Web Access & CORS Policy ──────────────────────────
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("WEB ACCESS & CORS POLICY")
-                            .font(.system(size: 10.5, weight: .bold))
+                        Text("Web Access & CORS Policy")
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .tracking(0.5)
                             .padding(.leading, 2)
 
                         GroupedSurfaceCard(padding: 14) {
@@ -320,7 +316,7 @@ struct SettingsView: View {
                                         } label: {
                                             Label("Add", systemImage: "plus")
                                         }
-                                        .buttonStyle(TactileSecondaryButtonStyle(tint: BrandTheme.red))
+                                        .buttonStyle(TactileSecondaryButtonStyle())
                                         .disabled(newOrigin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                     }
 
