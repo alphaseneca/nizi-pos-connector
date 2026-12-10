@@ -440,7 +440,7 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) { pendingAddOrigin = nil }
             Button("Add") { confirmAddOrigin() }
         } message: {
-            Text("Allow requests from \(pendingAddOrigin ?? "") and save changes?")
+            Text("Allow \(pendingAddOrigin ?? "").")
         }
         .alert("Remove Origin", isPresented: Binding(
             get: { pendingRemoveOrigin != nil },
@@ -449,13 +449,13 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) { pendingRemoveOrigin = nil }
             Button("Remove", role: .destructive) { confirmRemoveOrigin() }
         } message: {
-            Text("Remove \(pendingRemoveOrigin ?? "") from allowed origins?")
+            Text("Remove \(pendingRemoveOrigin ?? "").")
         }
         .alert("Save Origin Policy", isPresented: $showSaveConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Save") { persistCorsPolicy(closeOnSuccess: true) }
         } message: {
-            Text("Update allowed CORS origins?")
+            Text("Save updated CORS origins.")
         }
         .alert("Regenerate API Key", isPresented: $showRegenerateAlert) {
             Button("Cancel", role: .cancel) {}
@@ -468,7 +468,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Replaces the active key immediately.")
+            Text("Replace active key and reconnect apps.")
         }
         .alert("Revert to Auto-Generated Key", isPresented: $showRevertAlert) {
             Button("Cancel", role: .cancel) {}
@@ -481,7 +481,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Restores an auto-generated key immediately.")
+            Text("Restore an auto-generated 256-bit API key.")
         }
     }
 }
@@ -564,7 +564,7 @@ struct ChangeBlePinSheet: View {
                 .font(.system(size: 16, weight: .bold))
                 .tracking(-0.2)
 
-            Text("Enter the current PIN and the new 6-digit PIN.")
+            Text("Enter current and new 6-digit PIN.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 

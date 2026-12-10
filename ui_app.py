@@ -2059,7 +2059,7 @@ class TrayFlyout(QWidget):
             parent=self,
             title="BLE Security Warning",
             headline_text="Default BLE PIN Active",
-            info_text="Bluetooth is using the default PIN. Set a custom 6-digit PIN.",
+            info_text="Default BLE PIN active. Set a custom PIN.",
             yes_text="Change PIN",
             no_text="Dismiss",
         )
@@ -2095,7 +2095,7 @@ class TrayFlyout(QWidget):
             parent=self,
             title="Reset BLE PIN",
             headline_text="Reset BLE PIN",
-            info_text="Restores the factory PIN and restarts the device.",
+            info_text="Restore factory BLE PIN and reboot device.",
             yes_text="Reset PIN",
             no_text="Cancel",
         )

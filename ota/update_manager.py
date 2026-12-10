@@ -268,7 +268,7 @@ class UpdateManager:
             parent=parent_widget,
             title=UPDATE_WINDOW_TITLE,
             headline_text="Update Available",
-            info_text=f"Version {latest_version} is available (installed: {current_version}).",
+            info_text=f"Install v{latest_version} (current: v{current_version}).",
             yes_text="Update Now",
             no_text="Later",
         )

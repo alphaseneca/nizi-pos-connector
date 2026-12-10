@@ -63,7 +63,7 @@ class TestDialogLayoutAndPaddingQA(unittest.TestCase):
         dlg = ModernPromptDialog(
             title="Exit",
             headline_text="Exit Nizi POS Connector",
-            info_text="Terminates active hardware connections and background API services.",
+            info_text="Disconnect device and stop local service.",
             yes_text="Exit",
             no_text="Cancel",
         )
@@ -370,7 +370,7 @@ class TestMicrocopyAndToneQA(unittest.TestCase):
         exit_dlg = ModernPromptDialog(
             title="Exit",
             headline_text="Exit Nizi POS Connector",
-            info_text="Terminates active hardware connections and background API services.",
+            info_text="Disconnect device and stop local service.",
             yes_text="Exit",
             no_text="Cancel",
         )
@@ -443,7 +443,7 @@ class TestVisualSmokeRenderingQA(unittest.TestCase):
                     f"qa_prompt_exit{suffix}": ModernPromptDialog(
                         title="Exit",
                         headline_text="Exit Nizi POS Connector",
-                        info_text="Terminates active hardware connections and background API services.",
+                        info_text="Disconnect device and stop local service.",
                         yes_text="Exit",
                         no_text="Cancel",
                     ),
@@ -491,6 +491,77 @@ class TestVisualSmokeRenderingQA(unittest.TestCase):
         self.assertTrue(out_file.exists())
         self.assertGreater(out_file.stat().st_size, 1000)
         win.close()
+
+    def test_all_modal_descriptions_fit_single_line(self):
+        """All modal description and error labels must fit cleanly on a single line without wrapping."""
+        from PyQt6.QtGui import QFontDatabase, QFontMetrics
+        from ui_components import elide_middle
+
+        has_system_fonts = bool(QFontDatabase.families())
+
+        def _assert_single_line(label, ctx):
+            text = label.text()
+            self.assertLessEqual(len(text), 56, f"{ctx} exceeds compact char cap: {text!r}")
+            if has_system_fonts:
+                adv = QFontMetrics(label.font()).horizontalAdvance(text)
+                self.assertLessEqual(
+                    adv,
+                    label.width(),
+                    f"{ctx} wrapped ({adv}px > {label.width()}px): {text!r}",
+                )
+
+        cases = [
+            ("Exit", "Exit Nizi POS Connector", "Disconnect device and stop local service."),
+            ("BLE Security Warning", "Default BLE PIN Active", "Default BLE PIN active. Set a custom PIN."),
+            ("Reset BLE PIN", "Reset BLE PIN", "Restore factory BLE PIN and reboot device."),
+            ("Revert to Auto Key", "Revert to Auto Key", "Restore an auto-generated 256-bit API key."),
+            ("Regenerate API Key", "Regenerate API Key", "Replace active key and reconnect apps."),
+            ("Custom API Key", "Apply Custom Key", "Apply custom key and reconnect apps."),
+            ("Add Origin", "Add Origin", f"Allow {elide_middle('https://nagarik.gibl.com.np', 30)}."),
+            ("Remove Origin", "Remove Origin", f"Remove {elide_middle('https://nagarik.gibl.com.np', 28)}."),
+            ("Save Settings", "Save Origin Policy", "Save updated CORS origins."),
+            ("Update", "Update Available", "Install v2.4.10 (current: v2.4.9)."),
+        ]
+        for title, headline, info in cases:
+            dlg = ModernPromptDialog(
+                title=title,
+                headline_text=headline,
+                info_text=info,
+                yes_text="OK",
+                no_text="Cancel",
+            )
+            dlg.show()
+            app.processEvents()
+            _assert_single_line(dlg.info_label, f"Prompt({title})")
+            dlg.close()
+
+        for fixed_dlg in (BleChangePinDialog(), CustomApiKeyDialog()):
+            fixed_dlg.show()
+            app.processEvents()
+            _assert_single_line(fixed_dlg.info_label, type(fixed_dlg).__name__)
+            fixed_dlg.close()
+
+        key_dlg = CustomApiKeyDialog()
+        key_dlg.show()
+        app.processEvents()
+        save_btn = key_dlg.findChild(QPushButton, "saveBtn")
+        for bad_key in ("short", "abcdefghijklmnopq", "pos_branch_1234_key", "tok1tok1tok1tok1", "aaaaaaaaaaaaaaa1"):
+            key_dlg.key_input.setText(bad_key)
+            save_btn.click()
+            app.processEvents()
+            _assert_single_line(key_dlg.error_lbl, f"CustomApiKeyDialog.error({bad_key})")
+        key_dlg.close()
+
+        settings_dlg = SettingsDialog()
+        settings_dlg.show()
+        app.processEvents()
+        _assert_single_line(settings_dlg._legacy_desc, "SettingsDialog._legacy_desc")
+        for bad_origin in ("", "ftp://invalid"):
+            settings_dlg.new_origin_input.setText(bad_origin)
+            settings_dlg._add_origin()
+            app.processEvents()
+            _assert_single_line(settings_dlg.cors_error_lbl, f"SettingsDialog.cors_error({bad_origin!r})")
+        settings_dlg.close()
 
 
 if __name__ == "__main__":

@@ -143,7 +143,7 @@ def main():
             parent=None,
             title="Exit",
             headline_text="Exit Nizi POS Connector",
-            info_text="Stop background service and close device connection.",
+            info_text="Disconnect device and stop local service.",
             yes_text="Exit",
             no_text="Cancel",
         )

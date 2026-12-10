@@ -403,7 +403,7 @@ struct ConnectorPanelView: View {
             Button("Dismiss", role: .cancel) {}
             Button("Change PIN") { showChangePinFromAlert = true }
         } message: {
-            Text("Update the factory 6-digit Bluetooth PIN.")
+            Text("Default BLE PIN active. Set a custom PIN.")
         }
         .confirmationDialog("Exit Nizi POS Connector", isPresented: $showQuitConfirm, titleVisibility: .visible) {
             Button("Exit", role: .destructive) {
@@ -412,7 +412,7 @@ struct ConnectorPanelView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Disconnect hardware and stop the local service?")
+            Text("Disconnect device and stop local service.")
         }
     }
 }

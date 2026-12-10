@@ -190,31 +190,27 @@ def validate_custom_api_key(key: str) -> str:
     if not cleaned:
         raise ValueError("API key cannot be empty.")
     if len(cleaned) < 16 or len(cleaned) > 32:
-        raise ValueError("API key must be between 16 and 32 characters long.")
+        raise ValueError("Must be between 16 and 32 characters.")
 
     has_alpha = any(c.isalpha() for c in cleaned)
     has_non_alpha = any(not c.isalpha() for c in cleaned)
 
     if not has_alpha or not has_non_alpha:
-        raise ValueError(
-            "API key requires a mix of character types: must combine letters with numbers or special characters."
-        )
+        raise ValueError("Needs a mix of character types (letters + digits).")
 
     # 1. Sequential character runs via delta arithmetic (no static lists)
     if _detect_sequential_patterns(cleaned, min_len=4):
-        raise ValueError(
-            "API key contains predictable sequential characters (e.g. '1234' or 'abcd')."
-        )
+        raise ValueError("Avoid predictable sequential characters (e.g. 1234).")
 
     # 2. String periodicity / repeating cyclical patterns
     if _detect_repeating_patterns(cleaned):
-        raise ValueError("API key contains repeating or cyclical patterns. Please increase key complexity.")
+        raise ValueError("Contains repeating or cyclical patterns.")
 
     # 3. Information entropy assessment (Shannon entropy)
     entropy = calculate_shannon_entropy(cleaned)
     total_entropy = entropy * len(cleaned)
     if entropy < 2.2 or total_entropy < 20.0 or len(set(cleaned)) < 4:
-        raise ValueError("API key entropy is too low. Key is too predictable; please use a more diverse passphrase.")
+        raise ValueError("Key entropy is too low; use varied characters.")
 
     return cleaned
 

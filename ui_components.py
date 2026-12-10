@@ -273,6 +273,16 @@ class DotBadgeLabel(QLabel):
         painter.end()
 
 
+def elide_middle(text: str, max_chars: int = 30) -> str:
+    """Shorten a long domain or token with middle ellipsis so modal lines stay compact."""
+    cleaned = (text or "").strip()
+    if len(cleaned) <= max_chars or max_chars < 9:
+        return cleaned
+    head = (max_chars - 1) // 2
+    tail = max_chars - 1 - head
+    return f"{cleaned[:head]}…{cleaned[-tail:]}"
+
+
 def center_on_parent_or_screen(widget: QWidget) -> None:
     """Center a dialog over its visible parent window or the active screen."""
     widget.adjustSize()
@@ -527,6 +537,16 @@ class DotBadgeLabel(QLabel):
         painter.end()
 
 
+def elide_middle(text: str, max_chars: int = 30) -> str:
+    """Shorten a long domain or token with middle ellipsis so modal lines stay compact."""
+    cleaned = (text or "").strip()
+    if len(cleaned) <= max_chars or max_chars < 9:
+        return cleaned
+    head = (max_chars - 1) // 2
+    tail = max_chars - 1 - head
+    return f"{cleaned[:head]}…{cleaned[-tail:]}"
+
+
 def center_on_parent_or_screen(widget: QWidget) -> None:
     """Center a dialog over its visible parent window or the active screen."""
     widget.adjustSize()
@@ -684,14 +704,18 @@ class ModernPromptDialog(QDialog):
             self.setMinimumHeight(min_height)
 
         headline = QLabel(headline_text)
+        headline.setObjectName("headlineLabel")
         headline.setWordWrap(True)
         headline.setStyleSheet(
             f"color:{colors['text_primary']}; font-size: 12pt; font-weight: 700; letter-spacing: -0.2px;"
         )
+        self.headline_label = headline
 
         info_lbl = QLabel(info_text)
+        info_lbl.setObjectName("infoLabel")
         info_lbl.setWordWrap(True)
         info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9.5pt;")
+        self.info_label = info_lbl
 
         yes_btn = CenteredPushButton(yes_text)
         yes_btn.setObjectName("yesBtn")
@@ -829,9 +853,11 @@ class BleChangePinDialog(QDialog):
             f"color:{colors['text_primary']}; font-size: 12pt; font-weight: 700; letter-spacing: -0.2px;"
         )
 
-        info_lbl = QLabel("Enter the current PIN and the new 6-digit PIN.")
+        info_lbl = QLabel("Enter current and new 6-digit PIN.")
+        info_lbl.setObjectName("infoLabel")
         info_lbl.setWordWrap(True)
         info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt;")
+        self.info_label = info_lbl
 
         card = InsetGroupedCard()
         card_layout = QVBoxLayout(card)
@@ -950,8 +976,10 @@ class CustomApiKeyDialog(QDialog):
         )
 
         info_lbl = QLabel("Enter a 16–32 character secret key.")
+        info_lbl.setObjectName("infoLabel")
         info_lbl.setWordWrap(True)
         info_lbl.setStyleSheet(f"color:{colors['text_muted']}; font-size: 9pt;")
+        self.info_label = info_lbl
 
         card = InsetGroupedCard()
         card_layout = QVBoxLayout(card)
@@ -1362,7 +1390,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Revert to Auto Key",
             headline_text="Revert to Auto Key",
-            info_text="Replaces the custom key with a new auto-generated key.",
+            info_text="Restore an auto-generated 256-bit API key.",
             yes_text="Revert Key",
             no_text="Cancel",
         )
@@ -1380,7 +1408,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Regenerate API Key",
             headline_text="Regenerate API Key",
-            info_text="Replaces the active key. Existing apps must reconnect.",
+            info_text="Replace active key and reconnect apps.",
             yes_text="Regenerate",
             no_text="Cancel",
         )
@@ -1403,7 +1431,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Custom API Key",
             headline_text="Apply Custom Key",
-            info_text="Replaces the active key. Existing apps must reconnect.",
+            info_text="Apply custom key and reconnect apps.",
             yes_text="Apply",
             no_text="Cancel",
         )
@@ -1439,12 +1467,12 @@ class SettingsDialog(QDialog):
 
         new_org = self.new_origin_input.text().strip().rstrip("/")
         if not new_org:
-            self.cors_error_lbl.setText("Enter a site origin, e.g. https://pos.example.com")
+            self.cors_error_lbl.setText("Enter an origin, e.g. https://pos.example.com")
             self.cors_error_lbl.show()
             return
         parsed = urlparse(new_org)
         if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
-            self.cors_error_lbl.setText("Origin must start with http:// or https:// and include a valid host.")
+            self.cors_error_lbl.setText("Use http:// or https:// with a valid host.")
             self.cors_error_lbl.show()
             return
         for i in range(self.origins_list.count()):
@@ -1458,7 +1486,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Add Origin",
             headline_text="Add Origin",
-            info_text=f"Allow {new_org} and save changes.",
+            info_text=f"Allow {elide_middle(new_org, 30)}.",
             yes_text="Add",
             no_text="Cancel",
         )
@@ -1481,7 +1509,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Remove Origin",
             headline_text="Remove Origin",
-            info_text=f"Remove {labels} from allowed origins.",
+            info_text=f"Remove {elide_middle(labels, 28)}.",
             yes_text="Remove",
             no_text="Cancel",
         )
@@ -1498,7 +1526,7 @@ class SettingsDialog(QDialog):
             parent=self,
             title="Save Settings",
             headline_text="Save Origin Policy",
-            info_text="Save allowed CORS origins.",
+            info_text="Save updated CORS origins.",
             yes_text="Save",
             no_text="Cancel",
         )
