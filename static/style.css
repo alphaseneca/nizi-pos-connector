@@ -85,7 +85,6 @@ body {
     font-weight: 600;
     letter-spacing: -0.1px;
     transition: var(--transition);
-    box-shadow: var(--shadow);
 }
 
 .status-badge .dot {
@@ -132,11 +131,10 @@ body {
 }
 
 .card-title {
-    font-size: 0.74rem;
+    font-size: 0.86rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
+    letter-spacing: -0.1px;
+    color: var(--text-primary);
     margin-bottom: 12px;
     display: flex;
     align-items: center;
@@ -194,10 +192,10 @@ body {
 
 .btn-success {
     background: var(--bg-card);
-    color: var(--success);
+    color: var(--text-primary);
     border-color: var(--border-color);
 }
-.btn-success:hover:not(:disabled) { background: var(--success-bg); }
+.btn-success:hover:not(:disabled) { background: var(--success-bg); border-color: var(--success); }
 
 .btn-danger {
     background: var(--bg-card);
@@ -208,10 +206,10 @@ body {
 
 .btn-warning {
     background: var(--bg-card);
-    color: var(--warning);
+    color: var(--text-primary);
     border-color: var(--border-color);
 }
-.btn-warning:hover:not(:disabled) { background: var(--warning-bg); }
+.btn-warning:hover:not(:disabled) { background: var(--warning-bg); border-color: var(--warning); }
 
 .btn-info {
     background: var(--bg-card);

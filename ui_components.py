@@ -320,8 +320,8 @@ def make_hairline_divider() -> QFrame:
 
 
 def make_section_header(text: str) -> QLabel:
-    """Create an uppercase tracked Apple Settings section header."""
-    lbl = QLabel(text.upper())
+    """Create a calm sentence-case Settings section header."""
+    lbl = QLabel(text)
     lbl.setObjectName("sectionHeader")
     return lbl
 
@@ -576,7 +576,7 @@ def center_on_parent_or_screen(widget: QWidget) -> None:
 
 class SwiftTabBar(QWidget):
     """
-    Two-row Apple pill tab grid for the 7 Control Panel sections.
+    Single-row 7-column Apple pill tab strip for the Control Panel sections.
     Exposes QComboBox-compatible count/itemText/currentIndex/setCurrentIndex API.
     """
 
@@ -590,33 +590,46 @@ class SwiftTabBar(QWidget):
         self._tabs = list(tabs)
         self._current_index = 0
         self._buttons: list[QPushButton] = []
+        self._icon_labels: list[QLabel] = []
+        self._text_labels: list[QLabel] = []
         self._is_light = prefers_light_theme()
 
         self.setObjectName("swiftTabBar")
-        grid = QGridLayout(self)
-        grid.setContentsMargins(4, 4, 4, 4)
-        grid.setSpacing(4)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(4, 4, 4, 4)
+        row.setSpacing(3)
 
-        for idx, (full_title, short_label, icon_name) in enumerate(self._tabs):
-            btn = CenteredPushButton(short_label)
+        for idx, (full_title, short_label, _icon_name) in enumerate(self._tabs):
+            btn = QPushButton("")
             btn.setToolTip(full_title)
             btn.setCheckable(True)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setFixedHeight(32)
+            btn.setFixedHeight(46)
             btn.clicked.connect(lambda _checked=False, i=idx: self.setCurrentIndex(i))
-            row = 0 if idx < 4 else 1
-            col = idx if idx < 4 else idx - 4
-            grid.addWidget(btn, row, col)
-            self._buttons.append(btn)
 
-        # Stretch empty 4th slot on second row and equalize all 4 pill columns
-        for col in range(4):
-            grid.setColumnStretch(col, 1)
-        if len(self._tabs) == 7:
-            spacer = QWidget()
-            spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            grid.addWidget(spacer, 1, 3)
+            inner = QVBoxLayout(btn)
+            inner.setContentsMargins(2, 5, 2, 4)
+            inner.setSpacing(2)
+            inner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            icon_lbl = QLabel()
+            icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon_lbl.setFixedSize(16, 16)
+            icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            icon_lbl.setStyleSheet("background: transparent; border: none;")
+
+            text_lbl = QLabel(short_label)
+            text_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+            inner.addWidget(icon_lbl, 0, Qt.AlignmentFlag.AlignHCenter)
+            inner.addWidget(text_lbl, 0, Qt.AlignmentFlag.AlignHCenter)
+
+            row.addWidget(btn, 1)
+            self._buttons.append(btn)
+            self._icon_labels.append(icon_lbl)
+            self._text_labels.append(text_lbl)
 
         self._refresh_styles()
 
@@ -652,20 +665,25 @@ class SwiftTabBar(QWidget):
             btn.setChecked(active)
             icon_name = self._tabs[idx][2]
             icon_color = c["accent"] if active else c["text_muted"]
-            btn.setIcon(tint_icon(f"icons/{icon_name}.svg", icon_color, size=16))
-            btn.setIconSize(QSize(16, 16))
+            pm = tint_icon(f"icons/{icon_name}.svg", icon_color, size=16).pixmap(QSize(16, 16))
+            self._icon_labels[idx].setPixmap(pm)
+
+            text_col = c["text_primary"] if active else c["text_muted"]
+            weight = 600 if active else 500
+            self._text_labels[idx].setStyleSheet(
+                f"color: {text_col}; font-size: 8pt; font-weight: {weight}; background: transparent; border: none;"
+            )
+
             if active:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background-color: {c['segmented_thumb']}; color: {c['text_primary']}; "
-                    f"border: 1px solid {c['border']}; border-radius: 7px; font-size: 9.5pt; "
-                    f"font-weight: 600; padding: 0px 6px; }}"
+                    f"QPushButton {{ background-color: {c['segmented_thumb']}; "
+                    f"border: 1px solid {c['border']}; border-radius: 7px; padding: 0px; }}"
                 )
             else:
                 btn.setStyleSheet(
-                    f"QPushButton {{ background: transparent; color: {c['text_muted']}; "
-                    f"border: 1px solid transparent; border-radius: 7px; font-size: 9.5pt; "
-                    f"font-weight: 500; padding: 0px 6px; }} "
-                    f"QPushButton:hover {{ color: {c['text_primary']}; background-color: {c['tab_hover_bg']}; }}"
+                    f"QPushButton {{ background: transparent; "
+                    f"border: 1px solid transparent; border-radius: 7px; padding: 0px; }} "
+                    f"QPushButton:hover {{ background-color: {c['tab_hover_bg']}; }}"
                 )
 
 
@@ -1249,6 +1267,7 @@ class SettingsDialog(QDialog):
         add_origin_row.setSpacing(8)
         self.new_origin_input = QLineEdit()
         self.new_origin_input.setPlaceholderText("https://pos.example.com")
+        self.new_origin_input.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.new_origin_input.setFixedHeight(34)
         self.new_origin_input.textChanged.connect(lambda _: self.cors_error_lbl.hide())
         self.new_origin_input.returnPressed.connect(self._add_origin)
@@ -1338,7 +1357,7 @@ class SettingsDialog(QDialog):
         self.cors_error_lbl.setStyleSheet(f"color: {colors['danger_text']}; font-size: 8.5pt; font-weight: 600;")
         self.theme_segmented.set_theme(self._is_light)
         self.cors_segmented.set_theme(self._is_light)
-        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["accent_tint_text"], size=16))
+        self.btn_copy_key.setIcon(tint_icon("icons/content_copy.svg", colors["text_secondary"], size=16))
         self.btn_copy_key.setIconSize(QSize(16, 16))
         self.btn_regenerate_key.setIcon(tint_icon("icons/refresh.svg", colors["text_secondary"], size=16))
         self.btn_regenerate_key.setIconSize(QSize(16, 16))

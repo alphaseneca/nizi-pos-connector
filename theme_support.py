@@ -278,10 +278,9 @@ QLabel#versionLabel {{
     padding: 0px 2px;
 }}
 QLabel#sectionHeader {{
-    font-size: 8pt;
-    font-weight: 700;
+    font-size: 9pt;
+    font-weight: 600;
     color: {c['text_muted']};
-    letter-spacing: 0.4px;
     background: transparent;
     padding-left: 2px;
 }}
@@ -337,9 +336,9 @@ QFrame#statusCard, QFrame#groupedCard {{
     border-radius: {c['border_radius_lg']};
 }}
 QFrame#updateBanner {{
-    background-color: {c['warning_bg']};
+    background-color: transparent;
     border: none;
-    border-radius: {c['border_radius_md']};
+    border-radius: 0px;
 }}
 QFrame#separator, QFrame#hairline {{
     background-color: {c['separator']};
@@ -417,7 +416,7 @@ QLineEdit {{
     min-height: 30px;
 }}
 QLineEdit:hover {{ border-color: {c['border_hover']}; }}
-QLineEdit:focus {{ border: 1.5px solid {c['accent']}; }}
+QLineEdit:focus {{ border: 1px solid {c['border_active']}; }}
 QLineEdit::placeholder {{ color: {c['placeholder']}; }}
 QLineEdit::selection, QTextEdit::selection {{ background-color: {c['accent']}; color: #ffffff; }}
 
@@ -430,7 +429,7 @@ QTextEdit {{
     color: {c['text_primary']};
 }}
 QTextEdit:hover {{ border-color: {c['border_hover']}; }}
-QTextEdit:focus {{ border: 1.5px solid {c['accent']}; }}
+QTextEdit:focus {{ border: 1px solid {c['border_active']}; }}
 
 QPushButton#primaryBtn, QPushButton#connectBtn {{
     font-size: 9.5pt;
@@ -587,10 +586,9 @@ def get_dialog_stylesheet(is_light: bool) -> str:
             color: {c['text_primary']};
         }}
         QLabel#sectionHeader {{
-            font-size: 8pt;
-            font-weight: 700;
+            font-size: 9pt;
+            font-weight: 600;
             color: {c['text_muted']};
-            letter-spacing: 0.4px;
             padding-left: 2px;
         }}
         QFrame#groupedCard, QFrame#legacyCard {{
@@ -613,7 +611,7 @@ def get_dialog_stylesheet(is_light: bool) -> str:
             color: {c['text_primary']};
         }}
         QLineEdit:hover {{ border: 1px solid {c['border_hover']}; }}
-        QLineEdit:focus {{ border: 1.5px solid {c['accent']}; }}
+        QLineEdit:focus {{ border: 1px solid {c['border_active']}; }}
         QLineEdit:disabled {{
             background-color: {c['window_bg']};
             color: {c['text_muted']};
@@ -718,15 +716,19 @@ def get_dialog_stylesheet(is_light: bool) -> str:
         }}
 
         QPushButton#tonalActionBtn {{
-            background-color: {c['accent_tint_bg']};
-            color: {c['accent_tint_text']};
-            border: 1px solid {c['accent_tint_border']};
+            background-color: {c['secondary_bg']};
+            color: {c['text_primary']};
+            border: 1px solid {c['border']};
             border-radius: 8px;
             padding: 0px 12px;
             font-size: 9pt;
             font-weight: 600;
         }}
-        QPushButton#tonalActionBtn:hover {{ background-color: {c['selection_bg']}; }}
+        QPushButton#tonalActionBtn:hover {{
+            background-color: {c['secondary_hover_bg']};
+            border-color: {c['border_hover']};
+        }}
+        QPushButton#tonalActionBtn:pressed {{ background-color: {c['secondary_pressed_bg']}; }}
 
         QPushButton#subtleActionBtn {{
             background-color: {c['window_bg']};

@@ -187,7 +187,7 @@ class TrayFlyout(QWidget):
         # ── Pinned Header ────────────────────────────────────────────────
         self.header_widget = QWidget()
         header_outer = QVBoxLayout(self.header_widget)
-        header_outer.setContentsMargins(16, 12, 16, 8)
+        header_outer.setContentsMargins(16, 10, 16, 6)
         header_outer.setSpacing(0)
 
         header_layout = QHBoxLayout()
@@ -254,8 +254,8 @@ class TrayFlyout(QWidget):
         self.scroll_content = scroll_content
 
         root = QVBoxLayout(scroll_content)
-        root.setContentsMargins(16, 4, 16, 10)
-        root.setSpacing(10)
+        root.setContentsMargins(16, 2, 16, 10)
+        root.setSpacing(8)
 
         scroll.setWidget(scroll_content)
         main_layout.addWidget(scroll, 1)
@@ -264,8 +264,8 @@ class TrayFlyout(QWidget):
         card = InsetGroupedCard(object_name="statusCard")
         card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(14, 12, 14, 12)
-        card_layout.setSpacing(10)
+        card_layout.setContentsMargins(14, 10, 14, 10)
+        card_layout.setSpacing(8)
 
         # Top row: Status dot + info + Connect/Disconnect button
         conn_top = QHBoxLayout()
@@ -311,11 +311,16 @@ class TrayFlyout(QWidget):
 
         card_layout.addLayout(conn_top)
 
-        # Firmware update inline banner
+        # Firmware update inline hairline row (flat, no nested warning box)
         self.update_banner = QFrame()
         self.update_banner.setObjectName("updateBanner")
-        banner_layout = QHBoxLayout(self.update_banner)
-        banner_layout.setContentsMargins(10, 8, 10, 8)
+        banner_outer = QVBoxLayout(self.update_banner)
+        banner_outer.setContentsMargins(0, 0, 0, 0)
+        banner_outer.setSpacing(6)
+        banner_outer.addWidget(make_hairline_divider())
+
+        banner_layout = QHBoxLayout()
+        banner_layout.setContentsMargins(0, 0, 0, 0)
         banner_layout.setSpacing(8)
 
         self.update_available_label = QLabel("Update available")
@@ -325,12 +330,13 @@ class TrayFlyout(QWidget):
         banner_layout.addWidget(self.update_available_label, 1)
 
         self.btn_update_firmware = CenteredPushButton("Open Update Page")
-        self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
+        self.btn_update_firmware.setIcon(_get_icon("download", str(c["text_primary"]), size=14))
         self.btn_update_firmware.setIconSize(QSize(14, 14))
         self.btn_update_firmware.setObjectName("secondaryBtn")
-        self.btn_update_firmware.setFixedHeight(26)
+        self.btn_update_firmware.setFixedHeight(28)
         self.btn_update_firmware.clicked.connect(self._open_firmware_update_page)
         banner_layout.addWidget(self.btn_update_firmware)
+        banner_outer.addLayout(banner_layout)
 
         self.update_banner.setVisible(False)
         self.update_available_label.setVisible(False)
@@ -368,7 +374,7 @@ class TrayFlyout(QWidget):
         port_header.addStretch()
 
         self.btn_rescan = CenteredPushButton("Rescan")
-        self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
+        self.btn_rescan.setIcon(_get_icon("refresh", str(c["text_secondary"]), size=14))
         self.btn_rescan.setIconSize(QSize(14, 14))
         self.btn_rescan.setObjectName("ghostBtn")
         self.btn_rescan.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1131,14 +1137,14 @@ class TrayFlyout(QWidget):
         grid.addWidget(self.btn_wake, 0, 1)
 
         self.btn_quick_wait = CenteredPushButton("WAIT")
-        self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["warning_text"])))
+        self.btn_quick_wait.setIcon(_get_icon("hourglass_top", str(c["text_secondary"])))
         self.btn_quick_wait.setObjectName("secondaryBtn")
         self.btn_quick_wait.setFixedHeight(34)
         self.btn_quick_wait.clicked.connect(self._quick_send_wait)
         grid.addWidget(self.btn_quick_wait, 1, 0)
 
         self.btn_quick_pass = CenteredPushButton("PASS")
-        self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["success_text"])))
+        self.btn_quick_pass.setIcon(_get_icon("check_circle", str(c["text_secondary"])))
         self.btn_quick_pass.setObjectName("secondaryBtn")
         self.btn_quick_pass.setFixedHeight(34)
         self.btn_quick_pass.clicked.connect(self._quick_send_pass)
@@ -1162,14 +1168,14 @@ class TrayFlyout(QWidget):
         ml.setSpacing(8)
 
         maint_lbl = QLabel("Maintenance")
-        maint_lbl.setStyleSheet(f"color: {c['text_muted']}; font-size: 8pt; font-weight: 600;")
+        maint_lbl.setStyleSheet(f"color: {c['text_muted']}; font-size: 8.5pt; font-weight: 600;")
         ml.addWidget(maint_lbl)
 
         row3 = QHBoxLayout()
         row3.setSpacing(8)
         self.btn_restart = CenteredPushButton("RESTART")
-        self.btn_restart.setIcon(_get_icon("restart_alt", str(c["warning_text"])))
-        self.btn_restart.setObjectName("warningBtn")
+        self.btn_restart.setIcon(_get_icon("restart_alt", str(c["text_secondary"])))
+        self.btn_restart.setObjectName("secondaryBtn")
         self.btn_restart.setFixedHeight(34)
         self.btn_restart.clicked.connect(self._quick_send_restart)
         row3.addWidget(self.btn_restart)
@@ -1795,10 +1801,10 @@ class TrayFlyout(QWidget):
             self.page_selector.set_theme(self._light_theme)
             self._update_theme_toggle_icon()
 
-            self.btn_rescan.setIcon(_get_icon("refresh", str(c["accent"]), size=14))
+            self.btn_rescan.setIcon(_get_icon("refresh", str(c["text_secondary"]), size=14))
             self.btn_settings.setIcon(_get_icon("settings", str(c["text_muted"]), size=14))
             self.btn_quit.setIcon(_get_icon("logout", str(c["text_muted"]), size=14))
-            self.btn_update_firmware.setIcon(_get_icon("download", str(c["warning_text"]), size=14))
+            self.btn_update_firmware.setIcon(_get_icon("download", str(c["text_primary"]), size=14))
             for btn, icon_name, col in (
                 (self.btn_select_wallpaper, "folder_open", c["text_primary"]),
                 (self.btn_select_preview, "folder_open", c["text_primary"]),
@@ -1806,9 +1812,9 @@ class TrayFlyout(QWidget):
                 (self.btn_refresh_log, "refresh", c["text_primary"]),
                 (self.btn_idle, "bedtime", c["text_secondary"]),
                 (self.btn_wake, "light_mode", c["text_secondary"]),
-                (self.btn_quick_wait, "hourglass_top", c["warning_text"]),
-                (self.btn_quick_pass, "check_circle", c["success_text"]),
-                (self.btn_restart, "restart_alt", c["warning_text"]),
+                (self.btn_quick_wait, "hourglass_top", c["text_secondary"]),
+                (self.btn_quick_pass, "check_circle", c["text_secondary"]),
+                (self.btn_restart, "restart_alt", c["text_secondary"]),
                 (self.btn_format, "delete_forever", c["danger_text"]),
                 (self.btn_update_language, "download", c["text_primary"]),
                 (self.btn_buzzer_on, "notifications", c["text_primary"]),
