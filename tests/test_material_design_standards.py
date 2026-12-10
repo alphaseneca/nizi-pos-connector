@@ -106,7 +106,7 @@ class TestMaterialDesignStandards(unittest.TestCase):
             (flyout.btn_open_log, "Open Log File"),
             (flyout.btn_refresh_log, "Refresh Logs"),
             (flyout.btn_settings, "Settings"),
-            (flyout.btn_update_firmware, "Open Update Page"),
+            (flyout.btn_update_firmware, "Update Device Firmware"),
             (flyout.btn_action, "Connect Now"),
             (flyout.btn_rescan, "Rescan"),
             (flyout.btn_quit, "Quit"),

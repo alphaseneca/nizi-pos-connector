@@ -329,7 +329,7 @@ class TrayFlyout(QWidget):
         )
         banner_layout.addWidget(self.update_available_label, 1)
 
-        self.btn_update_firmware = CenteredPushButton("Open Update Page")
+        self.btn_update_firmware = CenteredPushButton("Update Device Firmware")
         self.btn_update_firmware.setIcon(_get_icon("download", str(c["text_primary"]), size=14))
         self.btn_update_firmware.setIconSize(QSize(14, 14))
         self.btn_update_firmware.setObjectName("secondaryBtn")

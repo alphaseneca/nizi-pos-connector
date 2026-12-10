@@ -218,7 +218,7 @@ struct ConnectorPanelView: View {
                                     Button {
                                         Task { await backend.openFirmwareUpdatePage() }
                                     } label: {
-                                        Label("Open Update Page", systemImage: "arrow.down.circle")
+                                        Label("Update Device Firmware", systemImage: "arrow.down.circle")
                                     }
                                     .buttonStyle(TactileSecondaryButtonStyle())
                                 }
