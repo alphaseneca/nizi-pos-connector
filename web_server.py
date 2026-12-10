@@ -8,7 +8,7 @@ import threading
 import time
 from collections import deque
 import io
-from PIL import Image
+from PIL import Image, ImageOps
 Image.MAX_IMAGE_PIXELS = 2000 * 2000
 from typing import Optional
 
@@ -358,7 +358,8 @@ def api_upload_image():
              return jsonify({"success": False, "error": "Invalid JPEG content."}), 400
         if img.width > 2000 or img.height > 2000:
              return jsonify({"success": False, "error": "Image resolution exceeds 2000x2000 limit."}), 400
-        
+
+        img = ImageOps.exif_transpose(img)
         # Convert to RGB (to ensure JPEG compatibility, discarding alpha layer if any)
         if img.mode != "RGB":
             img = img.convert("RGB")
@@ -571,6 +572,7 @@ def api_upload_idle_image():
         if img.width > 2000 or img.height > 2000:
             return jsonify({"success": False, "error": "Image resolution exceeds 2000x2000 limit."}), 400
 
+        img = ImageOps.exif_transpose(img)
         if img.mode != "RGB":
             img = img.convert("RGB")
 

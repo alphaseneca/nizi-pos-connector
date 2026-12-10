@@ -10,7 +10,7 @@ import sys
 import threading
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 from PyQt6.QtCore import (
     QEasingCurve,
     QEvent,
@@ -1361,33 +1361,49 @@ class TrayFlyout(QWidget):
             if self.device.connected:
                 self.btn_upload_preview.setEnabled(True)
 
+    @staticmethod
+    def _resolve_upload_dimensions(combo) -> tuple[int, int]:
+        """Resolve target pixel dimensions (width, height) from a screen-size selector."""
+        size_text = combo.currentText() if hasattr(combo, "currentText") else str(combo or "")
+        normalized = size_text.upper().replace("×", "X")
+        if "320X480" in normalized or "3.5" in normalized or "B32" in normalized or "B33" in normalized:
+            return (320, 480)
+        if hasattr(combo, "currentIndex") and combo.currentIndex() == 1:
+            return (320, 480)
+        return (240, 320)
+
+    @staticmethod
+    def _prepare_device_jpeg(image_path: str, width: int, height: int) -> bytes:
+        """Load image, apply EXIF orientation, resize to screen bounds, and fit within 30KB JPEG."""
+        with open(image_path, "rb") as f:
+            raw = f.read()
+        img = Image.open(io.BytesIO(raw))
+        img = ImageOps.exif_transpose(img)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        img = img.resize((width, height), Image.Resampling.LANCZOS)
+
+        quality, jpeg_data = 95, b""
+        while quality > 5:
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=quality, optimize=False)
+            jpeg_data = buf.getvalue()
+            if len(jpeg_data) <= 30 * 1024:
+                break
+            quality -= 5
+        return jpeg_data
+
     def _upload_preview_image(self):
         if not self.preview_file_path:
             return
         self.btn_upload_preview.setEnabled(False)
         self.btn_upload_preview.setText("Uploading…")
 
-        size_text = self.preview_size.currentText()
-        width, height = (320, 480) if "3.5" in size_text else (240, 320)
+        width, height = self._resolve_upload_dimensions(self.preview_size)
 
         def _work():
             try:
-                with open(self.preview_file_path, "rb") as f:
-                    raw = f.read()
-                img = Image.open(io.BytesIO(raw))
-                if img.mode != "RGB":
-                    img = img.convert("RGB")
-                img = img.resize((width, height), Image.Resampling.LANCZOS)
-
-                quality, jpeg_data = 95, b""
-                while quality > 5:
-                    buf = io.BytesIO()
-                    img.save(buf, format="JPEG", quality=quality, optimize=False)
-                    jpeg_data = buf.getvalue()
-                    if len(jpeg_data) <= 30 * 1024:
-                        break
-                    quality -= 5
-
+                jpeg_data = self._prepare_device_jpeg(self.preview_file_path, width, height)
                 res = self.device.upload_image(jpeg_data)
                 if res.get("success"):
                     self.upload_status_updated.emit("Preview loaded on device", str(self.theme_tokens["success_text"]), True)
@@ -1426,27 +1442,12 @@ class TrayFlyout(QWidget):
         self.btn_upload_wallpaper.setEnabled(False)
         self.btn_upload_wallpaper.setText("Uploading… 0%")
 
-        size_text = self.wallpaper_size.currentText()
-        width, height = (320, 480) if "3.5" in size_text else (240, 320)
+        width, height = self._resolve_upload_dimensions(self.wallpaper_size)
         slot2 = self.wallpaper_slot.currentIndex() == 1
 
         def _work():
             try:
-                with open(self.wallpaper_file_path, "rb") as f:
-                    raw = f.read()
-                img = Image.open(io.BytesIO(raw))
-                if img.mode != "RGB":
-                    img = img.convert("RGB")
-                img = img.resize((width, height), Image.Resampling.LANCZOS)
-
-                quality, jpeg_data = 95, b""
-                while quality > 5:
-                    buf = io.BytesIO()
-                    img.save(buf, format="JPEG", quality=quality, optimize=False)
-                    jpeg_data = buf.getvalue()
-                    if len(jpeg_data) <= 30 * 1024:
-                        break
-                    quality -= 5
+                jpeg_data = self._prepare_device_jpeg(self.wallpaper_file_path, width, height)
 
                 def _on_progress(sent: int, total: int):
                     if total > 0:
@@ -1727,12 +1728,22 @@ class TrayFlyout(QWidget):
         else:
             self.language_dropdown.addItem("Failed to load languages")
 
+    def _resolve_device_model(self) -> str | None:
+        """Resolve the connected hardware model code without falling back to an assumed model."""
+        model = getattr(self.device, "model", None) or extract_model_code(getattr(self.device, "device_id", None))
+        if model:
+            return model
+        update_info = getattr(self.device, "firmware_update_info", None)
+        if isinstance(update_info, dict) and update_info.get("model"):
+            return str(update_info["model"])
+        return None
+
     def _open_language_update_page(self):
         lang = self.language_dropdown.currentText()
         if not lang or "Loading" in lang or "Failed" in lang:
             return
 
-        model = getattr(self.device, "model", None) or extract_model_code(self.device.device_id) or "B31"
+        model = self._resolve_device_model()
         url = build_update_url(model=model, port=self.device.port, language=lang)
         self.device.suspend_auto_connect(120)
         if self.device.connected:
@@ -1743,7 +1754,12 @@ class TrayFlyout(QWidget):
     def _open_firmware_update_page(self):
         update_info = getattr(self.device, "firmware_update_info", None)
         url = update_info.get("update_url") if isinstance(update_info, dict) else None
-        url = url or "https://yarsa.tech/firmware-update"
+        if not url:
+            url = build_update_url(
+                model=self._resolve_device_model(),
+                firmware_version=getattr(self.device, "firmware_id", None),
+                port=getattr(self.device, "port", None),
+            )
         self.device.suspend_auto_connect(120)
         if self.device.connected:
             threading.Thread(target=self.device.disconnect, daemon=True).start()

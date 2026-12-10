@@ -22,11 +22,28 @@ class TestDeviceManagerHelpers(unittest.TestCase):
         self.assertEqual(self.device._extract_device_id("NIZI_POS_B30"), "NIZIPOSB30")
         self.assertEqual(self.device._extract_device_id("nizipos_b32"), "NIZIPOSB32")
         self.assertEqual(self.device._extract_device_id("nizi_pos_b33"), "NIZIPOSB33")
+        self.assertEqual(self.device._extract_device_id("NIZIPOSB32"), "NIZIPOSB32")
+        self.assertEqual(self.device._extract_device_id("NIZI-POS-B30"), "NIZIPOSB30")
+        self.assertEqual(self.device._extract_device_id("DEVICE_ID: NIZIPOSB33"), "NIZIPOSB33")
 
     def test_extract_device_id_invalid(self):
         self.assertIsNone(self.device._extract_device_id(""))
         self.assertIsNone(self.device._extract_device_id(None))
         self.assertIsNone(self.device._extract_device_id("OTHER_DEVICE"))
+
+    def test_model_property(self):
+        self.device._device_id = "NIZIPOSB32"
+        self.assertEqual(self.device.model, "B32")
+        self.device._device_id = None
+        self.assertIsNone(self.device.model)
+
+    def test_read_device_id_drains_leading_lines(self):
+        ser = MagicMock()
+        ser.in_waiting = 12
+        ser.readline.side_effect = [b"\r\n", b"BOOT_OK\r\n", b"NIZIPOSB32\r\n"]
+        dev_id, raw = self.device._read_device_id_from_serial(ser)
+        self.assertEqual(dev_id, "NIZIPOSB32")
+        self.assertEqual(raw, "NIZIPOSB32")
 
 
 class TestDeviceManagerCommands(unittest.TestCase):

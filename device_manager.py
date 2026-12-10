@@ -12,14 +12,14 @@ import serial
 import serial.tools.list_ports
 import re
 
-from ota.firmware_api import check_update_available
+from ota.firmware_api import check_update_available, extract_model_code
 
 logger = logging.getLogger(__name__)
 
 DEVICE_ID_COMMAND = "DEVICE_ID"
 FIRMWARE_ID_COMMAND = "FIRMWARE_ID"
-# Hardware IDs: `NIZIPOS_B3X` / `NIZI_POS_B3X` (X = 0–9) — UART protocol, not the app display name.
-DEVICE_ID_PATTERN = re.compile(r"NIZI_?POS_B3\d", re.IGNORECASE)
+# Hardware IDs: `NIZIPOSB3X` / `NIZIPOS_B3X` / `NIZI_POS_B3X` (X = 0–9) — UART protocol.
+DEVICE_ID_PATTERN = re.compile(r"NIZI[\s_-]*POS[\s_-]*B3\d", re.IGNORECASE)
 DEFAULT_BAUD_RATE = 115200
 SERIAL_TIMEOUT = 2  # seconds
 
@@ -115,6 +115,10 @@ class DeviceManager:
     @property
     def device_id(self) -> Optional[str]:
         return self._device_id
+
+    @property
+    def model(self) -> Optional[str]:
+        return extract_model_code(self._device_id) if self._device_id else None
 
     @property
     def firmware_id(self) -> Optional[str]:
@@ -244,11 +248,10 @@ class DeviceManager:
             ser.write((DEVICE_ID_COMMAND + "\n").encode("utf-8"))
             ser.flush()
 
-            response = ser.readline().decode("utf-8", errors="ignore").strip()
+            device_id, response = self._read_device_id_from_serial(ser)
             # Use ASCII arrows to avoid mojibake in some Windows consoles/log viewers.
             logger.info(f"  <- {response!r}")
 
-            device_id = self._extract_device_id(response)
             if device_id:
                 ser.close()
                 return device
@@ -264,7 +267,30 @@ class DeviceManager:
         m = DEVICE_ID_PATTERN.search(response)
         if not m:
             return None
-        return m.group(0).upper().replace("_", "")
+        return re.sub(r"[\s_-]+", "", m.group(0).upper())
+
+    def _read_device_id_from_serial(self, ser) -> tuple[Optional[str], str]:
+        """Read DEVICE_ID response, draining any buffered leading lines safely."""
+        response = ser.readline().decode("utf-8", errors="ignore").strip()
+        device_id = self._extract_device_id(response)
+        if device_id:
+            return device_id, response
+
+        attempts = 0
+        while attempts < 3:
+            waiting = getattr(ser, "in_waiting", 0)
+            if not isinstance(waiting, int) or waiting <= 0:
+                break
+            attempts += 1
+            next_line = ser.readline().decode("utf-8", errors="ignore").strip()
+            if not next_line:
+                continue
+            response = next_line
+            device_id = self._extract_device_id(next_line)
+            if device_id:
+                return device_id, response
+
+        return None, response
 
     def _query_device_id(self) -> Optional[str]:
         """
@@ -277,8 +303,8 @@ class DeviceManager:
             self._serial.reset_input_buffer()
             self._serial.write((DEVICE_ID_COMMAND + "\n").encode("utf-8"))
             self._serial.flush()
-            response = self._serial.readline().decode("utf-8", errors="ignore").strip()
-            return self._extract_device_id(response)
+            device_id, _ = self._read_device_id_from_serial(self._serial)
+            return device_id
         except Exception:
             return None
 

@@ -20,7 +20,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from config import (
     APP_NAME,
@@ -85,6 +85,7 @@ def _compress_jpeg_for_device(image_path: str, width: int, height: int) -> bytes
     with open(image_path, "rb") as f:
         raw = f.read()
     img = Image.open(io.BytesIO(raw))
+    img = ImageOps.exif_transpose(img)
     if img.mode != "RGB":
         img = img.convert("RGB")
     img = img.resize((width, height), Image.Resampling.LANCZOS)
@@ -211,7 +212,7 @@ def _dispatch(device, method: str, params: dict[str, Any]) -> Any:
 
     if method == "build_language_url":
         lang = str(params["language"])
-        model = getattr(device, "model", None) or extract_model_code(device.device_id) or "B31"
+        model = getattr(device, "model", None) or extract_model_code(device.device_id)
         url = build_update_url(model=model, port=device.port, language=lang)
         device.suspend_auto_connect(120)
         if device.connected:

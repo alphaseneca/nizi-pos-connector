@@ -252,7 +252,7 @@ def check_update_available(
 # ── URL builder ───────────────────────────────────────────────────────────────
 
 def build_update_url(
-    model: str,
+    model: Optional[str] = None,
     firmware_version: Optional[str] = None,
     port: Optional[str] = None,
     language: Optional[str] = None,
