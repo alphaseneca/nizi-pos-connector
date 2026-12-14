@@ -121,39 +121,47 @@ struct ConnectorPanelView: View {
                         NSApp.appearance = nextMode.nsAppearance
                     }
                 } label: {
-                    Image(systemName: appearanceMode.iconName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
+                    Label(appearanceMode.label, systemImage: appearanceMode.iconName)
+                        .font(.system(size: 11, weight: .medium))
+                        .imageScale(.small)
+                        .fixedSize()
+                        .foregroundStyle(.primary.opacity(0.88))
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
                         .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(BrandTheme.subtleFill(for: colorScheme))
+                            Capsule().fill(BrandTheme.subtleFill(for: colorScheme))
                         )
+                        .overlay(
+                            Capsule().strokeBorder(BrandTheme.cardStroke(for: colorScheme), lineWidth: 1)
+                        )
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .help("Theme: \(appearanceMode.label) (click to switch)")
 
                 Text("v\(backend.appVersion)")
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .frame(height: 24)
                     .background(Capsule().fill(BrandTheme.subtleFill(for: colorScheme)))
 
-                if isPopover, let onPopOut {
-                    Button(action: onPopOut) {
-                        Image(systemName: "macwindow")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(BrandTheme.subtleFill(for: colorScheme))
-                            )
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Open Control Window")
+                Button {
+                    openWindow(id: "settings")
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(BrandTheme.subtleFill(for: colorScheme))
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .help("Settings…")
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -192,7 +200,10 @@ struct ConnectorPanelView: View {
                                     Task { await backend.toggleConnection() }
                                 } label: {
                                     if backend.isConnecting {
-                                        ProgressView().controlSize(.small)
+                                        HStack(spacing: 6) {
+                                            ProgressView().controlSize(.small)
+                                            Text("Connecting…")
+                                        }
                                     } else {
                                         Label(
                                             backend.connected ? "Disconnect" : "Connect",
@@ -201,7 +212,7 @@ struct ConnectorPanelView: View {
                                     }
                                 }
                                 .buttonStyle(
-                                    backend.connected
+                                    (backend.connected || backend.isConnecting)
                                         ? AnyButtonStyle(TactileSecondaryButtonStyle())
                                         : AnyButtonStyle(TactilePrimaryButtonStyle())
                                 )
@@ -353,14 +364,14 @@ struct ConnectorPanelView: View {
 
             // ── Footer ───────────────────────────────────────────────────
             HStack {
-                Button {
-                    openWindow(id: "settings")
-                    NSApp.activate(ignoringOtherApps: true)
-                } label: {
-                    Label("Settings…", systemImage: "gearshape")
-                        .font(.system(size: 12))
+                if isPopover, let onPopOut {
+                    Button(action: onPopOut) {
+                        Label("Control Panel", systemImage: "macwindow")
+                            .font(.system(size: 12, weight: .medium))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.borderless)
 
                 Spacer()
 
@@ -369,8 +380,9 @@ struct ConnectorPanelView: View {
                 } label: {
                     Label("Quit", systemImage: "power")
                         .font(.system(size: 12))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
@@ -378,7 +390,6 @@ struct ConnectorPanelView: View {
         }
         .frame(width: 420)
         .background(Color(nsColor: .windowBackgroundColor))
-        .tint(BrandTheme.red)
         .onChange(of: appearanceMode) { _, mode in
             NSApp.appearance = mode.nsAppearance
         }

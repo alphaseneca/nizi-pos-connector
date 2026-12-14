@@ -143,10 +143,6 @@ struct SettingsView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .tracking(-0.2)
                 Spacer()
-                Button("Close") { dismiss() }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
@@ -164,13 +160,8 @@ struct SettingsView: View {
 
                         GroupedSurfaceCard(padding: 14) {
                             HStack(alignment: .center, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Theme")
-                                        .font(.system(size: 12.5, weight: .medium))
-                                    Text("Switch between Auto, Light, or Dark appearance.")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
-                                }
+                                Text("Theme")
+                                    .font(.system(size: 12.5, weight: .medium))
                                 Spacer()
                                 Picker("Theme", selection: $appearanceMode) {
                                     ForEach(AppearanceMode.allCases) { mode in
@@ -199,7 +190,7 @@ struct SettingsView: View {
                                     Spacer()
                                     HStack(spacing: 6) {
                                         Circle()
-                                            .fill(backend.isCustomApiKey ? BrandTheme.green : BrandTheme.red)
+                                            .fill(backend.isCustomApiKey ? BrandTheme.green : Color.secondary.opacity(0.75))
                                             .frame(width: 7, height: 7)
                                         Text(backend.isCustomApiKey ? "Custom Merchant Key" : "Auto-Generated (256-bit)")
                                             .font(.system(size: 11.5, weight: .semibold))
@@ -207,7 +198,17 @@ struct SettingsView: View {
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
                                     .background(
-                                        Capsule().fill((backend.isCustomApiKey ? BrandTheme.green : BrandTheme.red).opacity(0.12))
+                                        Capsule().fill(
+                                            backend.isCustomApiKey
+                                                ? BrandTheme.green.opacity(0.14)
+                                                : BrandTheme.subtleFill(for: colorScheme)
+                                        )
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            backend.isCustomApiKey ? Color.clear : BrandTheme.cardStroke(for: colorScheme),
+                                            lineWidth: 1
+                                        )
                                     )
                                 }
 
@@ -365,11 +366,13 @@ struct SettingsView: View {
                                                         Button {
                                                             requestRemoveOrigin(origin)
                                                         } label: {
-                                                            Image(systemName: "minus.circle.fill")
+                                                            Image(systemName: "xmark.circle.fill")
                                                                 .font(.system(size: 13))
                                                                 .foregroundStyle(.secondary)
+                                                                .frame(width: 22, height: 22)
+                                                                .contentShape(Rectangle())
                                                         }
-                                                        .buttonStyle(.borderless)
+                                                        .buttonStyle(.plain)
                                                         .help("Remove \(origin)")
                                                     }
                                                     .padding(.horizontal, 10)
@@ -405,6 +408,7 @@ struct SettingsView: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(TactileSecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 Button {
                     requestSaveSettings()
                 } label: {
@@ -421,7 +425,6 @@ struct SettingsView: View {
             .padding(.vertical, 12)
         }
         .frame(width: 520, height: 620)
-        .tint(BrandTheme.red)
         .onChange(of: appearanceMode) { _, mode in
             NSApp.appearance = mode.nsAppearance
         }
@@ -536,6 +539,7 @@ struct CustomApiKeySheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(TactileSecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 Button("Save Key") {
                     Task {
                         do {
@@ -553,7 +557,6 @@ struct CustomApiKeySheet: View {
         }
         .padding(22)
         .frame(width: 440)
-        .tint(BrandTheme.red)
     }
 }
 
@@ -618,6 +621,7 @@ struct ChangeBlePinSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(TactileSecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 Button("Change") {
                     let o = oldPin.trimmingCharacters(in: .whitespacesAndNewlines)
                     let n = newPin.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -640,7 +644,6 @@ struct ChangeBlePinSheet: View {
         }
         .padding(22)
         .frame(width: 390)
-        .tint(BrandTheme.red)
     }
 }
 
@@ -699,7 +702,6 @@ struct OtaUpdateSheet: View {
             }
             .padding(22)
             .frame(width: 420)
-            .tint(BrandTheme.red)
         }
     }
 }
