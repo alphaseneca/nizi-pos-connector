@@ -299,16 +299,20 @@ struct DeviceConfigPage: View {
                             }
                         } label: {
                             Image(systemName: "arrow.up.forward.square")
+                                .foregroundStyle(.secondary)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                         .help("Open Log File")
 
                         Button {
                             Task { await backend.refreshLogs() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .foregroundStyle(.secondary)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.plain)
                         .help("Refresh Logs")
                     }
 
